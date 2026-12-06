@@ -40,6 +40,10 @@ def math_segments(s):
     return out
 
 
+UNITS = ('mm|cm|m|km|g|kg|t|mL|L|kL|s|min|h|km/h|m/s|cm/s|L/min|\\\\\\$/kg|\\\\\\$/h|ha|days?|hours?|minutes?|'
+         'seconds?|weeks?|years?|people|students|units?|litres?|metres?|cents?|pages?|laps?|beats?|words?')
+
+
 def prep(t):
     """Turn booklet LaTeX into something sympy's LaTeX parser reads the way a student would."""
     t = t.replace('\\dfrac', '\\frac').replace('\\tfrac', '\\frac')
@@ -47,12 +51,16 @@ def prep(t):
     t = t.replace('\\$', '').replace('\\left', '').replace('\\right', '')
     t = re.sub(r'\\%\s*\\text\{\s*of\s*\}', r'/100 \\times ', t)
     t = t.replace('\\%', '/100')
-    t = re.sub(r'\\(,|;|!|quad|qquad)', ' ', t)
+    t = re.sub(r'\\text\{\s*of\s*\}', r'\\times ', t)                 # 1/8 of 240
+    t = re.sub(r'\\(,|;|!|quad|qquad|\s)', ' ', t)
     t = t.replace('✓', '').replace('\\checkmark', '')
     t = re.sub(r'\\text\{\s*\}', '', t)
+    t = re.sub(r'\^\{?\\circ\}?|\\degree', '', t)
+    t = re.sub(r'\\(?:text|mathrm)\{\s*(?:' + UNITS + r')\s*\}(?:\^\{?[23]\}?)?', '', t)
     if '\\text' in t:
         raise ValueError('words in the maths')         # e.g. "80% of the original": not parsed, just counted
     t = re.sub(r'(?<=\d) (?=\d{3}\b)', '', t)          # 12 000 -> 12000 (thin-space thousands)
+    t = re.sub(r'\\pi\s*\(', r'\\pi \\cdot (', t)                  # 2\pi(r + h) is a product
     # 4xy(2x-3y) is multiplication, not a function; but leave commands such as \div ( alone
     t = re.sub(r'(\\[A-Za-z]+)|([A-Za-z0-9\)\}])(\s*)\(',
                lambda m: m.group(0) if m.group(1) else m.group(2) + ' \\cdot (', t)
@@ -103,7 +111,7 @@ def is_expanded(e):
         if s.is_Pow and s.base.is_Add:
             return False
     terms = flat_add(e)
-    return len(terms) == len(sp.Add.make_args(sp.expand(e)))
+    return len(terms) == len(sp.Add.make_args(sp.expand(ev(e))))
 
 
 def ev(e):
@@ -184,7 +192,40 @@ def ck_brackets(spec, q):
     return []
 
 
-CUSTOM = {'brackets': ck_brackets}
+def ck_line(spec, q):
+    """The printed answer is a straight line y = mx + c (or ax + by + c = 0 with form='general') that passes through
+    every point in pts, and has gradient m / y-intercept c when they are given."""
+    seg = spec.get('ans') or math_segments(q['ans'])[0]
+    e = P(seg)
+    x, y = sp.Symbol('x'), sp.Symbol('y')
+    errs = []
+    if spec.get('form') == 'general':
+        if not (isinstance(e, sp.Equality) and e.rhs == 0):
+            return ['line: not in the form ax + by + c = 0']
+        f = sp.expand(e.lhs)
+        a, b = f.coeff(x), f.coeff(y)
+        if not (all(v.is_integer for v in [a, b, f.subs({x: 0, y: 0})]) and a > 0):
+            errs.append('line: general form should have integer coefficients and a > 0')
+        if sp.gcd_list([a, b, f.subs({x: 0, y: 0})]) != 1:
+            errs.append('line: general form coefficients share a common factor')
+        rhs = sp.solve(f, y)[0]
+    else:
+        if not (isinstance(e, sp.Equality) and e.lhs == y and not e.rhs.has(y)):
+            return ['line: answer is not of the form y = ...']
+        rhs = e.rhs
+    if sp.degree(sp.expand(rhs), x) > 1:
+        errs.append('line: not linear')
+    for px, py in spec.get('pts', []):
+        if not same(rhs.subs(x, sp.nsimplify(px)), sp.nsimplify(py)):
+            errs.append(f'line: ({px}, {py}) is not on {seg}')
+    if 'm' in spec and not same(sp.diff(rhs, x), sp.nsimplify(spec['m'])):
+        errs.append(f'line: gradient is {sp.diff(rhs, x)}, not {spec["m"]}')
+    if 'c' in spec and not same(rhs.subs(x, 0), sp.nsimplify(spec['c'])):
+        errs.append(f'line: y-intercept is {rhs.subs(x, 0)}, not {spec["c"]}')
+    return errs
+
+
+CUSTOM = {'brackets': ck_brackets, 'line': ck_line}
 
 
 # ---------------------------------------------------------------------------------------------------- main checks
@@ -195,7 +236,11 @@ def check_question(q):
     aseg = math_segments(q['ans'])
 
     def qexpr():
-        return P(chk['expr']) if 'expr' in chk else P(segs[chk.get('seg', 0)])
+        if 'expr' in chk:
+            return P(chk['expr'])
+        if chk.get('seg') is None:                  # solve / subject: the first equation in the question
+            return P(next(g for g in segs if '=' in g) if kind in ('solve', 'subject') else segs[0])
+        return P(segs[chk['seg']])
 
     def aexpr(i=0):
         a = chk.get('ans') or aseg[i]
@@ -205,21 +250,34 @@ def check_question(q):
         if kind == 'value':
             v = qexpr()
             v = v.doit() if hasattr(v, 'doit') else v
-            for part in split_eq(aseg[0]):
+            for part in split_eq(chk.get('ans') or aseg[0]):
                 if not same(P(part), v):
                     errs.append(f'value: answer part {part!r} != {sp.nsimplify(v)}')
+            errs += form_errors(chk, chk.get('ans') or aseg[0])
         elif kind == 'num':
-            env = dict(Fraction=Fraction, sqrt=sp.sqrt, pi=sp.pi, round=round, Rational=sp.Rational)
-            got = eval(chk['py'], env)
-            want = chk['want']
-            if abs(float(got) - float(want)) > 1e-9:
-                errs.append(f'num: {chk["py"]} = {got}, not {want}')
-            for w in [want] + ([chk['pct']] if 'pct' in chk else []):
-                txt = format_num(w)
-                if txt not in q['ans'].replace('{,}', '').replace(r'\,', '').replace(' ', ''):
-                    errs.append(f'num: {txt} not found in printed answer {q["ans"]!r}')
-            if 'pct' in chk and abs(float(got) * 100 - chk['pct']) > 1e-9:
-                errs.append('num: percentage does not match the decimal')
+            env = dict(Fraction=Fraction, sqrt=sp.sqrt, pi=sp.pi, round=round, Rational=sp.Rational, math=__import__('math'))
+            tol = chk.get('tol', 1e-9)
+            shown = norm_ans(q['ans'])
+            for py, want in [(chk['py'], chk['want'])] + [tuple(x) for x in chk.get('also', [])]:
+                got = eval(py, env)
+                if isinstance(want, (list, tuple)):
+                    if len(got) != len(want) or any(abs(float(g) - to_num(w)) > tol for g, w in zip(got, want)):
+                        errs.append(f'num: {py} = {got}, not {want}')
+                    texts = ['(' + ','.join(format_num(w) for w in want) + ')']
+                else:
+                    if abs(float(got) - to_num(want)) > tol:
+                        errs.append(f'num: {py} = {got}, not {want}')
+                    texts = [format_num(want)]
+                if chk.get('show', True):
+                    errs += [f'num: {t} not found in printed answer {q["ans"]!r}' for t in texts if not shown_in(t, shown)]
+            if 'pct' in chk:
+                if not shown_in(format_num(chk['pct']), shown):
+                    errs.append(f'num: {chk["pct"]} not found in printed answer')
+                if abs(float(eval(chk['py'], env)) * 100 - chk['pct']) > 1e-9:
+                    errs.append('num: percentage does not match the decimal')
+            for t in chk.get('texts', []):
+                if norm_ans(t) not in shown:
+                    errs.append(f'num: {t!r} not found in printed answer {q["ans"]!r}')
         elif kind == 'expand':
             e, a = qexpr(), aexpr()
             if not same(sp.expand(e), a):
@@ -235,23 +293,32 @@ def check_question(q):
             e, a = qexpr(), aexpr()
             if not same(sp.together(e), sp.together(a)):
                 errs.append(f'simplify: {a} != {sp.simplify(e)}')
-            if not is_expanded(sp.numer(sp.together(a))) and chk.get('form') != 'any':
+            if not is_expanded(sp.fraction(a)[0]) and chk.get('form') != 'any':
                 errs.append(f'simplify: answer {a} has uncollected terms')
+            errs += form_errors(chk, split_eq(chk.get('ans') or aseg[0])[-1])
         elif kind == 'solve':
             eq = qexpr(); var = sp.Symbol(chk['var'])
             sols = set(sp.solve(sp.Eq(eq.lhs, eq.rhs) if isinstance(eq, sp.Equality) else eq, var))
-            ans = aexpr()
-            got = {ans.rhs} if isinstance(ans, sp.Equality) and ans.lhs == var else None
-            if got is None or {sp.nsimplify(g) for g in got} != {sp.nsimplify(s) for s in sols}:
-                errs.append(f'solve: printed {ans}, solutions are {sols}')
+            got = printed_solutions(q, chk)
+            if got is None or {sp.nsimplify(g) for g in got} != {sp.nsimplify(x) for x in sols}:
+                errs.append(f'solve: printed {got}, solutions are {sols}')
         elif kind == 'subject':
-            eq = qexpr(); var = sp.Symbol(chk['var'])
+            eq, ans = qexpr(), aexpr()
+            if chk.get('pos'):
+                rep = {x: sp.Symbol(x.name, positive=True) for x in eq.free_symbols | ans.free_symbols}
+                eq, ans = eq.xreplace(rep), ans.xreplace(rep)
+                var = sp.Symbol(chk['var'], positive=True)
+            else:
+                var = sp.Symbol(chk['var'])
             sols = sp.solve(sp.Eq(eq.lhs, eq.rhs), var)
-            ans = aexpr()
-            if not (isinstance(ans, sp.Equality) and ans.lhs == var and len(sols) == 1 and same(ans.rhs, sols[0])):
+            ok = isinstance(ans, sp.Equality) and ans.lhs == var and (
+                any(same(ans.rhs, x) for x in sols) if chk.get('branch') else (len(sols) == 1 and same(ans.rhs, sols[0])))
+            if not ok:
                 errs.append(f'subject: printed {ans}, should be {var} = {sols}')
         elif kind == 'custom':
             errs += CUSTOM[chk['name']](chk, q)
+        elif kind == 'reason':
+            pass                                          # an explanation: read by hand (listed with --verbose)
         else:
             errs.append(f'no check given (kind={kind!r})')
     except Exception as ex:
@@ -273,19 +340,48 @@ def check_question(q):
 
 def check_lines(lines, kind, chk, q):
     """Every '=' in the worked solution must be true (in solve questions: every equation true at the solution)."""
-    errs, unchecked, sol = [], [], None
+    errs, unchecked, sols = [], [], None
     if kind == 'solve':
         try:
-            a = P(math_segments(q['ans'])[0])
-            sol = {sp.Symbol(chk['var']): a.rhs}
+            sols = [{sp.Symbol(chk['var']): v} for v in printed_solutions(q, chk)]
         except Exception:
-            sol = None
+            sols = None
+    elif kind == 'subject':
+        try:
+            a = P(chk.get('ans') or math_segments(q['ans'])[0])
+            sols = [{a.lhs: a.rhs}]
+            if chk.get('pos'):
+                sols = [{sp.Symbol(a.lhs.name, positive=True): a.rhs.xreplace({x: sp.Symbol(x.name, positive=True) for x in a.rhs.free_symbols})}]
+        except Exception:
+            sols = None
+    subs = {sp.Symbol(k): sp.sympify(v) for k, v in (chk.get('subs') or {}).items()}
     for line in lines:
-        for seg in math_segments(line):
-            if '\\approx' in seg or '\\neq' in seg or '<' in seg or '>' in seg or '\\le' in seg or '\\ge' in seg:
+        segs = []
+        for seg in math_segments(line):                   # x = \pm 7: check both signs
+            segs += [seg.replace('\\pm', '+'), seg.replace('\\pm', '-')] if '\\pm' in seg else [seg]
+        for seg in segs:
+            for a, b in chk.get('rep') or []:
+                seg = seg.replace(a, b)
+            if re.search(r'\\(?:le|ge|leq|geq|neq|approx|ne)(?![A-Za-z])|<|>', seg):
                 unchecked.append(seg); continue
             parts = split_eq(seg)
             if len(parts) < 2:
+                continue
+            if re.search(r'(?<!\\):', seg):                 # ratios: 24 : 36 = 2 : 3
+                e = ratio_line(parts)
+                if e is None:
+                    unchecked.append(seg)
+                elif e:
+                    errs.append(f'worked line not true: {seg!r}')
+                continue
+            if '\\ldots' in seg:                            # truncated decimals: 400/52 = 7.6923...
+                try:
+                    vals = [float(P(p.replace('\\ldots', ''))) for p in parts if p.strip()]
+                    k = min(len(d) for d in re.findall(r'\.(\d+)\\ldots', seg)) if re.search(r'\.\d+\\ldots', seg) else 4
+                    if any(abs(v - vals[0]) > 5 * 10 ** -k * max(1, abs(vals[0]) / 10) for v in vals[1:]):
+                        errs.append(f'worked line not true: {seg!r}')
+                except Exception:
+                    unchecked.append(seg)
                 continue
             try:
                 ex = [P(p) for p in parts if p.strip()]
@@ -293,11 +389,23 @@ def check_lines(lines, kind, chk, q):
                 unchecked.append(seg); continue
             if len(ex) < 2:
                 continue
-            if kind == 'solve' and any(e.free_symbols for e in ex):
-                if sol is None:
+            if kind == 'num':                              # v = 12 + (-3)(5): skip the formula's subject
+                ex = [e for e in ex if not (isinstance(e, sp.Symbol) and e not in subs)]
+                if len(ex) < 2:
+                    continue
+            if subs:
+                ex = [e.subs(subs) if isinstance(e, sp.Basic) else e for e in ex]
+            if kind in ('solve', 'subject') and any(e.free_symbols for e in ex):
+                if sols is None:
                     unchecked.append(seg); continue
-                vals = [e.subs(sol) for e in ex]
-                if not all(same(v, vals[0]) for v in vals[1:]):
+                if kind == 'subject' and chk.get('pos'):
+                    ex = [e.xreplace({x: sp.Symbol(x.name, positive=True) for x in e.free_symbols}) for e in ex]
+                good = False
+                for sol in sols:
+                    vals = [e.subs(sol).subs(subs) if subs else e.subs(sol) for e in ex]
+                    if all(same(v, vals[0]) for v in vals[1:]):
+                        good = True
+                if not good:
                     errs.append(f'worked line not true at the solution: {seg!r}')
             else:
                 if not all(same(e, ex[0]) for e in ex[1:]):
@@ -305,10 +413,90 @@ def check_lines(lines, kind, chk, q):
     return errs, unchecked
 
 
+def form_errors(chk, latex):
+    """Checks on how the printed answer is written.
+      sci   scientific notation a x 10^n with 1 <= a < 10
+      pos   no negative indices
+      neg   uses a negative index
+      mono  one number and each pronumeral at most once in the numerator and in the denominator"""
+    errs, f = [], chk.get('form')
+    t = latex.replace(' ', '')
+    if f == 'sci' and not re.fullmatch(r'-?[1-9](\.\d+)?\\times10\^(\{-?\d+\}|\d)', t):
+        errs.append(f'form: {latex!r} is not in scientific notation')
+    if f in ('pos', 'mono') and re.search(r'\^\{?-', t):
+        errs.append(f'form: {latex!r} has a negative index')
+    if f == 'neg' and not re.search(r'\^\{?-', t):
+        errs.append(f'form: {latex!r} should use a negative index')
+    if f in ('mono', 'pos'):
+        m = re.fullmatch(r'-?\\d?frac\{(.*)\}\{(.*)\}', t)
+        for piece in ([m.group(1), m.group(2)] if m else [t]):
+            letters = re.findall(r'[a-z]', re.sub(r'\\[a-z]+', '', piece))
+            if len(letters) != len(set(letters)):
+                errs.append(f'form: a pronumeral appears twice in {piece!r}')
+            if len(re.findall(r'(?<![\^{\d.])\d+', piece)) > 1:
+                errs.append(f'form: more than one number in {piece!r}')
+    return errs
+
+
+def ratio_line(parts):
+    """A line of equal ratios. Returns None if it cannot be read, else True when the ratios are NOT all equal.
+    Parts made of pronumerals only (A : B) are skipped."""
+    tuples = []
+    for p in parts:
+        terms = [t.strip() for t in re.split(r'(?<!\\):', p) if t.strip()]
+        if all(re.fullmatch(r'[A-Za-z]+', t) or re.fullmatch(r'\\text\{[^}]*\}', t) for t in terms):
+            continue
+        try:
+            tuples.append([sp.nsimplify(P(t)) for t in terms])
+        except Exception:
+            return None
+    if len(tuples) < 2:
+        return None
+    first = tuples[0]
+    for t in tuples[1:]:
+        if len(t) != len(first) or any(same(a * first[0], b * t[0]) is False for a, b in zip(t, first)):
+            return True
+    return False
+
+
+def printed_solutions(q, chk):
+    """The solutions printed in the answer: x = 5;  x = \\pm 7;  or several segments x = 7 ... x = -7."""
+    var = sp.Symbol(chk['var'])
+    segs = [chk['ans']] if 'ans' in chk else math_segments(q['ans'])
+    got = []
+    for seg in segs:
+        if not re.match(r'\s*' + re.escape(chk['var']) + r'\s*=', seg):
+            continue
+        for v in ([seg.replace('\\pm', ''), seg.replace('\\pm', '-')] if '\\pm' in seg else [seg]):
+            a = P(v)
+            if isinstance(a, sp.Equality) and a.lhs == var:
+                got.append(a.rhs)
+    return got or None
+
+
+def to_num(w):
+    return float(sp.Rational(w.replace(' ', ''))) if isinstance(w, str) else float(w)
+
+
+def shown_in(t, shown):
+    """Is the number t printed in the answer (not just part of a longer number)?"""
+    tail = r'0*(?![\d])' if '.' in t else r'(?!\d|\.\d)'
+    return re.search(r'(?<![\d.])' + re.escape(t) + tail, shown) is not None
+
+
 def format_num(w):
     if isinstance(w, float) and w.is_integer():
         w = int(w)
+    if isinstance(w, str):
+        return w.replace(' ', '')
     return str(w)
+
+
+def norm_ans(s):
+    """Printed answer as plain text: no spaces or thin spaces, fractions as a/b."""
+    s = s.replace('{,}', '').replace(r'\,', '').replace(' ', '').replace('\\dfrac', '\\frac').replace('\\tfrac', '\\frac')
+    s = re.sub(r'\\frac\{(\d+)\}\{(\d+)\}', r'\1/\2', s)
+    return s.replace('$', '').replace('\\', '')
 
 
 def check_fills(sc):
@@ -334,41 +522,64 @@ def check_fills(sc):
     return errs
 
 
+def _wrap(t):
+    return t if '$' in t else f'${t}$'
+
+
+def _fake(chk, q, ans, sol=()):
+    """A question record for check_question from a Help Booklet item."""
+    c = dict(chk)
+    qq = _wrap(c.pop('expr')) if 'expr' in c else _wrap(q)
+    aa = _wrap(c.pop('ans')) if 'ans' in c else _wrap(ans)
+    return dict(q=qq, ans=aa, sol=list(sol), check=c)
+
+
 def check_help(sec):
+    """Rules are identities (unless marked 'formula'); each mistake is wrong and its fix right (unless marked
+    'text'); worked parts, the fill-the-gaps example and the quick checks are checked like questions."""
     errs = []
-    for label, rule, _ in sec.get('rules', []):
-        l, r = split_eq(rule)
-        if not same(sp.expand(P(l)), sp.expand(P(r))):
-            errs.append(f'rule {label}: {rule} is not an identity')
-    for wrong, right, _ in sec.get('mistakes', []):
-        wl, wr = split_eq(wrong)
-        if 'does not factorise' in right:
-            fl = sp.factor_list(P(wl))
-            if len(fl[1]) != 1:
-                errs.append(f'mistake {wrong}: it does factorise')
+    for rule in sec.get('rules', []):
+        label, latex = rule[0], rule[1]
+        if len(rule) > 3 and rule[3] == 'formula':
             continue
-        rl, rr = split_eq(right)
-        if not same(sp.expand(P(rl)), sp.expand(P(rr))):
-            errs.append(f'mistake fix {right} is not true')
-        wrong_ok = same(sp.expand(P(wl)), sp.expand(P(wr))) and not fully_factorised(P(wr))
-        if wrong_ok:
-            errs.append(f'mistake {wrong} is actually correct')
+        try:
+            l, r = split_eq(latex)
+            if not same(sp.expand(P(l)), sp.expand(P(r))):
+                errs.append(f'rule {label}: {latex} is not an identity')
+        except Exception as ex:
+            errs.append(f'rule {label}: could not check ({ex})')
+    for m in sec.get('mistakes', []):
+        wrong, right = m[0], m[1]
+        if len(m) > 3 and m[3] == 'text':
+            continue
+        try:
+            wl, wr = split_eq(wrong)
+            if 'does not factorise' in right:
+                if len(sp.factor_list(P(wl))[1]) != 1:
+                    errs.append(f'mistake {wrong}: it does factorise')
+                continue
+            rl, rr = split_eq(right)
+            if not same(sp.expand(P(rl)), sp.expand(P(rr))):
+                errs.append(f'mistake fix {right} is not true')
+            if same(sp.expand(P(wl)), sp.expand(P(wr))):
+                why = fully_factorised(P(wr)) if sec['block'] == 'G' else ['equal']
+                if not why or sec['block'] != 'G':
+                    errs.append(f'mistake {wrong} is actually correct')
+        except Exception as ex:
+            errs.append(f'mistake {wrong}: could not check ({ex})')
     for part in sec.get('worked', {}).get('parts', []):
-        fake = dict(q=f"${part['q']}$", ans=f"${part['ans']}$", sol=part['steps'],
-                    check=dict(kind='factor', lead=part.get('lead')) if sec['block'] == 'G' else part.get('check'))
-        e, _ = check_question(fake)
+        chk = dict(kind='factor', lead=part.get('lead')) if sec['block'] == 'G' else part.get('check')
+        if not chk:
+            errs.append(f'worked {part["q"]}: no check'); continue
+        e, _ = check_question(_fake(chk, part['q'], part['ans'], part['steps']))
         errs += [f'worked {part["q"]}: {x}' for x in e]
     sc = sec.get('scaffold')
     if sc:
-        c = sc['check']
-        fake = dict(q=f"${c['expr']}$", ans=f"${c['ans']}$", sol=[], check=dict(kind=c['kind'], lead=c.get('lead')))
-        e, _ = check_question(fake)
+        e, _ = check_question(_fake(sc['check'], sc['q'], sc['answer']))
         errs += [f'scaffold: {x}' for x in e]
         errs += [f'scaffold: {x}' for x in check_fills(sc)]
     for i, qc in enumerate(sec.get('checks', []), 1):
-        c = qc['check']
-        fake = dict(q=f"${c['expr']}$", ans=f"${c['ans']}$", sol=[], check=dict(kind=c['kind'], lead=c.get('lead')))
-        e, _ = check_question(fake)
+        e, _ = check_question(_fake(qc['check'], qc['q'], qc['ans']))
         errs += [f'quick check {i}: {x}' for x in e]
     return errs
 

@@ -37,11 +37,11 @@ def simp(seg=0, **kw):
     d = dict(kind='simplify', seg=seg); d.update(kw); return d
 
 
-def solve(seg=0, var='x', **kw):
+def solve(seg=None, var='x', **kw):
     d = dict(kind='solve', seg=seg, var=var); d.update(kw); return d
 
 
-def subject(seg=0, var='x', **kw):
+def subject(seg=None, var='x', **kw):
     d = dict(kind='subject', seg=seg, var=var); d.update(kw); return d
 
 
