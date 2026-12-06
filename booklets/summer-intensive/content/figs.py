@@ -74,11 +74,11 @@ class Fig:
         """A vertex name just outside the shape, away from the point `toward` (e.g. the centroid)."""
         self.ops.append(('vertex', P, name, toward, d)); self.extent.append(P); return self
 
-    def side(self, P, Q, label, inside, value=None, d=2.4, size=3.0):
-        """Label the side PQ at its midpoint, on the side away from `inside`."""
+    def side(self, P, Q, label, inside, value=None, d=2.4, size=3.0, at=0.5):
+        """Label the side PQ (at its midpoint, or the fraction `at` of the way from P), on the side away from `inside`."""
         if value is not None:
             self.claims_len.append((math.dist(P, Q), value, label))
-        self.ops.append(('side', P, Q, label, inside, d, size)); return self
+        self.ops.append(('side', P, Q, label, inside, d, size, at)); return self
 
     def angle(self, V, A, B, label=None, value=None, r=3.6, right=False, lab_r=None, arcs=1):
         """Mark the angle AVB (the one under 180 degrees): an arc, or a square for a right angle."""
@@ -87,22 +87,50 @@ class Fig:
             self.claims_ang.append((a, 90 if right else value, label or 'right angle'))
         self.ops.append(('angle', V, A, B, label, r, right, lab_r, arcs)); return self
 
-    def ticks(self, P, Q, n=1):
-        self.ops.append(('ticks', P, Q, n)); return self
+    def ticks(self, P, Q, n=1, at=0.5):
+        self.ops.append(('ticks', P, Q, n, at)); return self
 
     def arrows(self, P, Q, n=1, at=0.5):
         self.ops.append(('arrows', P, Q, n, at)); return self
 
     # ---- drawing
     def render(self):
+        """Fit the drawing to the box, allowing for its labels: shrink until every label is inside, then centre."""
         self._check()
         xs = [p[0] for p in self.extent]; ys = [p[1] for p in self.extent]
         x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
         bw, bh = max(x1 - x0, 1e-9), max(y1 - y0, 1e-9)
         foot = 3.2 if self.nts else 0
+        W, H = self.wmm - 1.0, self.hmm - foot - 1.0          # 0.5 mm clear at each edge
         s = min((self.wmm - 2 * self.pad) / bw, (self.hmm - 2 * self.pad - foot) / bh)
-        ox = (self.wmm - s * bw) / 2 - s * x0
-        oy = (self.hmm - foot - s * bh) / 2 + s * y1
+        for _ in range(8):
+            ox = (self.wmm - s * bw) / 2 - s * x0
+            oy = (self.hmm - foot - s * bh) / 2 + s * y1
+            body, (a0, a1, b0, b1) = self._draw(s, ox, oy)
+            if a1 - a0 <= W + 1e-6 and b1 - b0 <= H + 1e-6:
+                break
+            s *= 0.97 * min(1, W / (a1 - a0), H / (b1 - b0))
+        dx = (self.wmm - (a1 + a0)) / 2
+        dy = (self.hmm - foot - (b1 + b0)) / 2
+        body, _ = self._draw(s, ox + dx, oy + dy)
+        self.scale = s
+        if self.nts:
+            body.append(_text_svg(self.wmm - 0.6, self.hmm - 0.9, 'Not to scale', 2.2, 'end', SOFT, plain=True))
+        return (f'<svg viewBox="0 0 {_fmt(self.wmm * U)} {_fmt(self.hmm * U)}" xmlns="http://www.w3.org/2000/svg" '
+                f'role="img">{"".join(body)}</svg>')
+
+    def _draw(self, s, ox, oy):
+        """The SVG elements at scale s and offset (ox, oy), and the bounding box of everything drawn (page mm)."""
+        box = [1e9, -1e9, 1e9, -1e9]
+
+        def grow(a0, a1, b0, b1):
+            box[0] = min(box[0], a0); box[1] = max(box[1], a1); box[2] = min(box[2], b0); box[3] = max(box[3], b1)
+
+        def _text(x, y, txt, size, anchor, col, plain=False):
+            w = 0.5 * size * len(txt)
+            left = x - (w / 2 if anchor == 'middle' else w if anchor == 'end' else 0)
+            grow(left, left + w, y - 0.42 * size, y + 0.42 * size)
+            return _text_svg(x, y, txt, size, anchor, col, plain)
 
         def T(P):                                  # maths -> page mm (y down)
             return (ox + s * P[0], oy - s * P[1])
@@ -133,9 +161,9 @@ class Fig:
                 vx, vy = a[0] - c[0], a[1] - c[1]; n = math.hypot(vx, vy) or 1
                 body.append(_text(a[0] + vx / n * d, a[1] + vy / n * d, name, 3.0, 'middle', INK))
             elif k == 'side':
-                _, P, Q, label, inside, d, size = op
+                _, P, Q, label, inside, d, size, at = op
                 a, b, c = T(P), T(Q), T(inside)
-                mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                mx, my = a[0] + at * (b[0] - a[0]), a[1] + at * (b[1] - a[1])
                 nx, ny = -(b[1] - a[1]), b[0] - a[0]; n = math.hypot(nx, ny)
                 nx, ny = nx / n, ny / n
                 if (c[0] - mx) * nx + (c[1] - my) * ny > 0:
@@ -168,9 +196,9 @@ class Fig:
                     lr = lab_r or _label_dist(label, 3.0, half, (bx, by), (u1, u2), r)
                     body.append(_text(v[0] + bx * lr, v[1] + by * lr, label, 3.0, 'middle', INK))
             elif k == 'ticks':
-                _, P, Q, n_ = op; a, b = T(P), T(Q)
+                _, P, Q, n_, at = op; a, b = T(P), T(Q)
                 ux_, uy_ = _unit(a, b); nx, ny = -uy_, ux_
-                mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                mx, my = a[0] + (b[0] - a[0]) * at, a[1] + (b[1] - a[1]) * at
                 for j in range(n_):
                     off = (j - (n_ - 1) / 2) * 0.9
                     cx, cy = mx + ux_ * off, my + uy_ * off
@@ -187,10 +215,9 @@ class Fig:
                     p2 = (tx - ux_ * 1.5 - nx * 1.1, ty - uy_ * 1.5 - ny * 1.1)
                     body.append(f'<polyline points="{u(p1[0])},{u(p1[1])} {u(tx)},{u(ty)} {u(p2[0])},{u(p2[1])}" '
                                 f'fill="none" stroke="{INK}" stroke-width="{u(0.32)}" stroke-linejoin="round"/>')
-        if self.nts:
-            body.append(_text(self.wmm - 0.6, self.hmm - 0.9, 'Not to scale', 2.2, 'end', SOFT, plain=True))
-        return (f'<svg viewBox="0 0 {u(self.wmm)} {u(self.hmm)}" xmlns="http://www.w3.org/2000/svg" '
-                f'role="img">{"".join(body)}</svg>')
+        for P in self.extent:
+            q = T(P); grow(q[0], q[0], q[1], q[1])
+        return body, box
 
     def _check(self):
         if self.claims_len and not self.nts:
@@ -224,11 +251,14 @@ def _deg(V, A, B):
     return math.degrees(math.acos(max(-1, min(1, u1[0] * u2[0] + u1[1] * u2[1]))))
 
 
-def _text(x, y, s, size, anchor, col, plain=False):
+def _text_svg(x, y, s, size, anchor, col, plain=False):
     inner = s if plain else _tspans(s, size)
     fam = ' font-family="Lexend"' if plain else ''
     return (f'<text x="{_fmt(x * U)}" y="{_fmt(y * U)}" font-size="{_fmt(size * U)}" text-anchor="{anchor}" '
             f'dominant-baseline="central" fill="{col}"{fam}>{inner}</text>')
+
+
+_text = _text_svg            # Grid uses the plain version
 
 
 def polar(P, r, deg):
@@ -302,6 +332,10 @@ class Grid:
     def seg(self, P, Q, col=INK, w=0.45, dash=False):
         self.items.append(('seg', P, Q, col, w, dash)); return self
 
+    def label(self, P, s, dx=0.0, dy=0.0, anchor='start', size=2.7, col=INK):
+        """Text near the point P (maths coordinates), shifted dx, dy mm on the page (dy up)."""
+        self.items.append(('lab', P, s, dx, dy, anchor, size, col)); return self
+
     def point(self, P, name=None, where='ne'):
         self.items.append(('pt', P, name, where)); return self
 
@@ -335,6 +369,11 @@ class Grid:
                 a, c = self.T(P), self.T(Q)
                 da = ' stroke-dasharray="10 8"' if dash else ''
                 b.append(f'<line x1="{u(a[0])}" y1="{u(a[1])}" x2="{u(c[0])}" y2="{u(c[1])}" stroke="{col}" stroke-width="{u(w)}" stroke-linecap="round"{da}/>')
+        for it in self.items:
+            if it[0] == 'lab':
+                P, txt, dx, dy, anc, size, col = it[1:]
+                a = self.T(P)
+                b.append(_text(a[0] + dx, a[1] - dy, txt, size, anc, col))
         for it in self.items:
             if it[0] == 'pt':
                 P, name, where = it[1], it[2], it[3]

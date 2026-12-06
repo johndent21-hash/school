@@ -202,7 +202,7 @@ def ck_line(spec, q):
     if spec.get('form') == 'general':
         if not (isinstance(e, sp.Equality) and e.rhs == 0):
             return ['line: not in the form ax + by + c = 0']
-        f = sp.expand(e.lhs)
+        f = sp.expand(ev(e.lhs))
         a, b = f.coeff(x), f.coeff(y)
         if not (all(v.is_integer for v in [a, b, f.subs({x: 0, y: 0})]) and a > 0):
             errs.append('line: general form should have integer coefficients and a > 0')
@@ -346,6 +346,13 @@ def check_lines(lines, kind, chk, q):
             sols = [{sp.Symbol(chk['var']): v} for v in printed_solutions(q, chk)]
         except Exception:
             sols = None
+    elif kind == 'custom' and chk.get('name') == 'line':   # equations of the line must agree with the answer
+        try:
+            a = ev(P(chk.get('ans') or math_segments(q['ans'])[0]))
+            y = sp.Symbol('y')
+            sols = [{y: sp.solve(a.lhs - a.rhs, y)[0]}]
+        except Exception:
+            sols = None
     elif kind == 'subject':
         try:
             a = P(chk.get('ans') or math_segments(q['ans'])[0])
@@ -354,7 +361,9 @@ def check_lines(lines, kind, chk, q):
                 sols = [{sp.Symbol(a.lhs.name, positive=True): a.rhs.xreplace({x: sp.Symbol(x.name, positive=True) for x in a.rhs.free_symbols})}]
         except Exception:
             sols = None
-    subs = {sp.Symbol(k): sp.sympify(v) for k, v in (chk.get('subs') or {}).items()}
+    raw = chk.get('subs') or {}
+    names = {k: v for k, v in raw.items() if re.fullmatch(r'[A-Z]{2,3}', k)}     # AB = 6: put in before parsing
+    subs = {sp.Symbol(k): sp.sympify(v, rational=True) for k, v in raw.items() if k not in names}
     for line in lines:
         segs = []
         for seg in math_segments(line):                   # x = \pm 7: check both signs
@@ -362,6 +371,9 @@ def check_lines(lines, kind, chk, q):
         for seg in segs:
             for a, b in chk.get('rep') or []:
                 seg = seg.replace(a, b)
+            seg = re.sub(r'\\angle\s*', '', seg)                # \angle ABC is the name ABC
+            for k, v in names.items():
+                seg = re.sub(r'(?<![A-Za-z\\])' + k + r'(?![A-Za-z])', '(' + str(v) + ')', seg)
             if re.search(r'\\(?:le|ge|leq|geq|neq|approx|ne)(?![A-Za-z])|<|>', seg):
                 unchecked.append(seg); continue
             parts = split_eq(seg)
@@ -374,6 +386,12 @@ def check_lines(lines, kind, chk, q):
                 elif e:
                     errs.append(f'worked line not true: {seg!r}')
                 continue
+            pairs = coord_parts(parts)
+            if pairs is not None:                          # midpoints and points: M = ((2 + 8)/2, (4 + 8)/2) = (5, 6)
+                if len(pairs) >= 2 and any(len(a) != len(pairs[0]) or not all(same(x, y) for x, y in zip(a, pairs[0]))
+                                           for a in pairs[1:]):
+                    errs.append(f'worked line not true: {seg!r}')
+                continue
             if '\\ldots' in seg:                            # truncated decimals: 400/52 = 7.6923...
                 try:
                     vals = [float(P(p.replace('\\ldots', ''))) for p in parts if p.strip()]
@@ -383,19 +401,25 @@ def check_lines(lines, kind, chk, q):
                 except Exception:
                     unchecked.append(seg)
                 continue
-            try:
-                ex = [P(p) for p in parts if p.strip()]
-            except Exception:
-                unchecked.append(seg); continue
+            ex, bad = [], False
+            for p in parts:                                # a part in words is left out; the rest must still agree
+                if p.strip():
+                    try:
+                        ex.append(P(p))
+                    except Exception:
+                        bad = True
+            if bad:
+                unchecked.append(seg)
             if len(ex) < 2:
                 continue
-            if kind == 'num':                              # v = 12 + (-3)(5): skip the formula's subject
-                ex = [e for e in ex if not (isinstance(e, sp.Symbol) and e not in subs)]
+            if kind in ('num', 'custom', 'reason'):        # v = 12 + (-3)(5), PQ = 5 - 1: skip names and subjects
+                ex = [e for e in ex if not (isinstance(e, sp.Symbol) and e not in subs) and not is_name(e, subs)]
                 if len(ex) < 2:
                     continue
             if subs:
                 ex = [e.subs(subs) if isinstance(e, sp.Basic) else e for e in ex]
-            if kind in ('solve', 'subject') and any(e.free_symbols for e in ex):
+            if (kind in ('solve', 'subject') or (kind == 'custom' and chk.get('name') == 'line')) \
+                    and any(e.free_symbols for e in ex):
                 if sols is None:
                     unchecked.append(seg); continue
                 if kind == 'subject' and chk.get('pos'):
@@ -438,11 +462,56 @@ def form_errors(chk, latex):
     return errs
 
 
+def is_name(e, subs=()):
+    """A segment or angle name such as PQ, AB or AC^2 (capital letters, perhaps squared), or a trig ratio of a named
+    angle such as sin(theta) or sin(P): not an amount. Letters given a value in subs are amounts."""
+    if not isinstance(e, sp.Basic):
+        return False
+    if isinstance(e, (sp.sin, sp.cos, sp.tan)) and isinstance(e.args[0], sp.Symbol) and e.args[0] not in subs:
+        return True
+
+    def cap(f):
+        if isinstance(f, sp.Pow) and f.exp.is_Integer:
+            f = f.base
+        return isinstance(f, sp.Symbol) and f not in subs and re.fullmatch(r'[A-Z]', f.name) is not None
+    if e.is_Mul:
+        return all(cap(f) for f in e.args)
+    return isinstance(e, sp.Pow) and cap(e)
+
+
+def coord_parts(parts):
+    """If the parts of a line are coordinate pairs such as (5, 6) or B(5, -6), return them parsed (parts that are just
+    a name, like M, are dropped); otherwise None."""
+    out, seen = [], False
+    for p in parts:
+        t = p.strip().replace('\\left', '').replace('\\right', '')
+        if re.fullmatch(r'[A-Za-z]', t):
+            continue
+        m = re.fullmatch(r'[A-Z]?\s*\((.*)\)', t)
+        if not m:
+            return None
+        inner, depth, cut = m.group(1), 0, []
+        for i, ch in enumerate(inner):
+            depth += ch in '({'
+            depth -= ch in ')}'
+            if ch == ',' and depth == 0:
+                cut.append(i)
+        if len(cut) != 1:
+            return None
+        try:
+            out.append((P(inner[:cut[0]]), P(inner[cut[0] + 1:])))
+        except Exception:
+            return None
+        seen = True
+    return out if seen else None
+
+
 def ratio_line(parts):
     """A line of equal ratios. Returns None if it cannot be read, else True when the ratios are NOT all equal.
     Parts made of pronumerals only (A : B) are skipped."""
     tuples = []
     for p in parts:
+        p = re.sub(r'\\(?:[ ,;!]|quad|qquad)', ' ', p)       # LaTeX spacing is not part of a term
         terms = [t.strip() for t in re.split(r'(?<!\\):', p) if t.strip()]
         if all(re.fullmatch(r'[A-Za-z]+', t) or re.fullmatch(r'\\text\{[^}]*\}', t) for t in terms):
             continue
