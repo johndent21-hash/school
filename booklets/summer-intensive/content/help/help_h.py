@@ -1,6 +1,6 @@
 """Help Booklet section H: equations, formulas and changing the subject.
-Stage 4: up to two steps, pronumerals on both sides, ax^2 = c, substituting into formulas (MA4-EQU-C-01). One star: up
-to three steps, grouping symbols, one algebraic fraction (MA5-EQU-C-01). Two stars: two or more fractions and changing
+Stage 4: up to two steps (including pronumerals on both sides), ax^2 = c, substituting into formulas (MA4-EQU-C-01).
+One star: up to three steps (so 5x - 7 = 2x + 11), grouping symbols, one algebraic fraction (MA5-EQU-C-01). Two stars: two or more fractions and changing
 the subject (MA5-EQU-P-02)."""
 from qlib import num
 
@@ -37,7 +37,7 @@ SECTION = dict(
          r"2x + x = 30", r"★★ Multiply **every** term by $6$, including the $5$."),
     ],
     worked=dict(title=r"Solve, and check your answer.", parts=[
-        dict(q=r"5x - 7 = 2x + 11", level=0, ans=r"x = 6", check=dict(kind='solve', var='x'), steps=[
+        dict(q=r"5x - 7 = 2x + 11", level=1, ans=r"x = 6", check=dict(kind='solve', var='x'), steps=[
             r"Subtract $2x$ from both sides: $\ 3x - 7 = 11$",
             r"Add $7$ to both sides: $\ 3x = 18$",
             r"Divide both sides by $3$: $\ x = 6$",

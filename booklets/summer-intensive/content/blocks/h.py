@@ -1,5 +1,6 @@
-"""Block H: linear equations, ax^2 = c, formulas and changing the subject (MA4-EQU-C-01 up to 2 steps;
-MA5-EQU-C-01 ★ up to 3 steps, grouping symbols, one algebraic fraction; MA5-EQU-P-02 ★★ more than 3 steps,
+"""Block H: linear equations, ax^2 = c, formulas and changing the subject (MA4-EQU-C-01 up to 2 steps, ax^2 = c;
+MA5-EQU-C-01 ★ up to 3 steps (so pronumerals on both sides needing 3 steps, and ax^2 + b = c), grouping
+symbols, one algebraic fraction; MA5-EQU-P-02 ★★ more than 3 steps,
 2 or more fractions, changing the subject). No calculator."""
 from qlib import Q, num, solve, subject
 
@@ -21,7 +22,7 @@ WEEKS[1] = dict(calc=False, qs=[
     sq(r"7 - x = 12", r"$x = -5$", [r"Subtract $7$: $-x = 5$", r"Multiply by $-1$: $x = -5$"]),
     sq(r"6 - 4p = 18", r"$p = -3$", [r"Subtract $6$: $-4p = 12$", r"Divide by $-4$: $p = -3$"], var='p'),
     sq(r"5a - 4 = 2a + 11", r"$a = 5$",
-       [r"Subtract $2a$ from both sides: $3a - 4 = 11$", r"Add $4$: $3a = 15$", r"Divide by $3$: $a = 5$"], var='a', size='m'),
+       [r"Subtract $2a$ from both sides: $3a - 4 = 11$", r"Add $4$: $3a = 15$", r"Divide by $3$: $a = 5$"], var='a', level=1, size='m'),
     sq(r"x^2 = 49", r"$x = 7$ or $x = -7$",
        [r"Both $7^2$ and $(-7)^2$ equal $49$.", r"$x = 7$ or $x = -7$ (also written $x = \pm 7$)"]),
     Q(r"A square has a perimeter of $24$ cm. Write an equation for its side length $w$ cm, and solve it.",
@@ -41,10 +42,10 @@ WEEKS[2] = dict(calc=False, qs=[
     sq(r"5 - 2a = -1", r"$a = 3$", [r"Subtract $5$: $-2a = -6$", r"Divide by $-2$: $a = 3$"], var='a'),
     sq(r"\dfrac{x + 2}{3} = 2", r"$x = 4$", [r"Multiply both sides by $3$: $x + 2 = 6$", r"Subtract $2$: $x = 4$"], level=1),
     sq(r"3(m + 5) = -12", r"$m = -9$", [r"Divide both sides by $3$: $m + 5 = -4$", r"Subtract $5$: $m = -9$"], var='m', level=1),
-    sq(r"7x - 3 = 4x + 15", r"$x = 6$", [r"Subtract $4x$: $3x - 3 = 15$", r"Add $3$: $3x = 18$", r"$x = 6$"], size='m'),
+    sq(r"7x - 3 = 4x + 15", r"$x = 6$", [r"Subtract $4x$: $3x - 3 = 15$", r"Add $3$: $3x = 18$", r"$x = 6$"], level=1, size='m'),
     sq(r"2(3y - 1) = 10", r"$y = 2$", [r"Expand: $6y - 2 = 10$", r"Add $2$: $6y = 12$", r"$y = 2$"], var='y', level=1),
     sq(r"9 - 2k = k - 12", r"$k = 7$", [r"Add $2k$ to both sides: $9 = 3k - 12$", r"Add $12$: $21 = 3k$", r"$k = 7$"],
-       var='k', size='m'),
+       var='k', level=1, size='m'),
     sq(r"5x^2 = 80", r"$x = 4$ or $x = -4$", [r"Divide by $5$: $x^2 = 16$", r"$x = 4$ or $x = -4$"]),
     sq(r"3(x + 2) - 2(x - 1) = 13", r"$x = 5$",
        [r"Expand: $3x + 6 - 2x + 2 = 13$", r"Collect like terms: $x + 8 = 13$", r"$x = 5$"], level=1, size='m'),
@@ -108,7 +109,7 @@ WEEKS[4] = dict(calc=False, qs=[
     sq(r"\dfrac{x + 1}{3} = \dfrac{x - 3}{2}", r"$x = 11$",
        [r"Multiply both sides by $6$: $2(x + 1) = 3(x - 3)$", r"$2x + 2 = 3x - 9$", r"$x = 11$"], level=2, size='m'),
     sq(r"3x^2 - 7 = 68", r"$x = 5$ or $x = -5$", [r"Add $7$: $3x^2 = 75$", r"Divide by $3$: $x^2 = 25$", r"$x = 5$ or $x = -5$"],
-       size='m'),
+       level=1, size='m'),
     Q(r"The angle sum of a polygon with $n$ sides is $S = 180(n - 2)$ degrees. Find $n$ when $S = 1260$.", r"$n = 9$",
       [r"$1260 = 180(n - 2)$", r"Divide by $180$: $7 = n - 2$", r"$n = 9$ (a nonagon)"],
       num('1260 / 180 + 2', 9, subs={'n': 9}), level=1, size='m'),
@@ -139,7 +140,7 @@ WEEKS[5] = dict(calc=False, qs=[
     sq(r"\dfrac{x + 3}{4} = \dfrac{x - 2}{3}", r"$x = 17$",
        [r"Multiply both sides by $12$: $3(x + 3) = 4(x - 2)$", r"$3x + 9 = 4x - 8$", r"$x = 17$"], level=2, size='m'),
     sq(r"\dfrac{4 - 2x}{7} = 2", r"$x = -5$", [r"Multiply by $7$: $4 - 2x = 14$", r"$-2x = 10$, so $x = -5$"], level=1),
-    sq(r"2x^2 + 3 = 131", r"$x = 8$ or $x = -8$", [r"Subtract $3$: $2x^2 = 128$", r"$x^2 = 64$", r"$x = 8$ or $x = -8$"]),
+    sq(r"2x^2 + 3 = 131", r"$x = 8$ or $x = -8$", [r"Subtract $3$: $2x^2 = 128$", r"$x^2 = 64$", r"$x = 8$ or $x = -8$"], level=1),
     Q(r"Make $b$ the subject of $P = 2a + 2b$.", r"$b = \dfrac{P - 2a}{2}$",
       [r"Subtract $2a$: $P - 2a = 2b$", r"Divide by $2$: $b = \dfrac{P - 2a}{2}$"], subject(var='b'),
       accept=[r"$b = \dfrac{P}{2} - a$"], level=2, size='s'),
