@@ -10,7 +10,10 @@ function section(sec, meta) {
   const ideas = sec.ideas.map((t) => `<li>${tex(t)}</li>`).join('');
   const rules = sec.rules.map(([n, r, l]) => `<div class="rule"><div class="rh"><span class="rn">${esc(n)}</span><span class="lvl">${l ? icons.stars(l) : ''}</span></div><div class="rx">${math(r)}</div></div>`).join('');
   const mist = sec.mistakes.map(([w, r, n]) => `<div class="w">${icons.cross()}${math(w)}</div><div class="r">${icons.tick()}${math(r)}</div><div class="n">${tex(n)}</div>`).join('');
-  const parts = sec.worked.parts.map((p, i) => `<div class="wpart"><div class="wq">(${'abcdefgh'[i]}) ${math(p.q)} ${p.level ? icons.stars(p.level) : ''}</div><div class="ws">${p.steps.map((s) => `<div>${tex(s)}</div>`).join('')}</div></div>`).join('');
+  const wq = (q) => (q.includes('$') ? `<span class="wqt">${tex(q)}</span>` : math(q));
+  const steps = (p) => `<div class="ws">${p.steps.map((s) => `<div>${tex(s)}</div>`).join('')}</div>`;
+  const body = (p) => (p.fig ? `<div class="wfr">${steps(p)}<div class="wfig" style="width:${p.figw || 30}mm">${p.fig}</div></div>` : steps(p));
+  const parts = sec.worked.parts.map((p, i) => `<div class="wpart"><div class="wq">(${'abcdefgh'[i]}) ${wq(p.q)} ${p.level ? icons.stars(p.level) : ''}</div>${body(p)}</div>`).join('');
   const sc = sec.scaffold;
   const scs = sc.steps.map((s) => `<div class="ss2">${tex(s)}</div>`).join('');
   const qcs = sec.checks.map((c, i) => `<div class="qc"><div class="qh"><span class="qn">${i + 1}</span>${c.level ? `<span class="qlv">${icons.stars(c.level)}</span>` : ''}<div class="qt">${tex(c.q)}</div></div><div class="wk"></div></div>`).join('');

@@ -575,6 +575,8 @@ def check_fills(sc):
     if n_blank != len(fills):
         return [f'{n_blank} gaps but {len(fills)} answers']
     errs, it = [], iter(fills)
+    # 'at': values that make every step true, for steps that are equations (x = 6) rather than identities
+    at = {sp.Symbol(k): sp.sympify(v, rational=True) for k, v in (sc.get('at') or {}).items()}
     for st in sc['steps']:
         filled = re.sub(r'\\blank\{[^}]*\}', lambda m: '{' + next(it) + '}', st)
         for seg in math_segments(filled):
@@ -582,9 +584,11 @@ def check_fills(sc):
             if '=' not in seg:
                 continue
             try:
-                parts = [P(x) for x in seg.split('=')]
+                parts = [P(x) for x in seg.split('=') if x.strip()]
             except Exception as ex:
                 errs.append(f'could not check {seg!r} ({ex})'); continue
+            if at:
+                parts = [e.subs(at) for e in parts]
             for l, r in zip(parts, parts[1:]):
                 if not same(sp.simplify(l - r), 0):
                     errs.append(f'with the answers filled in, {seg!r} is false')
@@ -603,6 +607,26 @@ def _fake(chk, q, ans, sol=()):
     return dict(q=qq, ans=aa, sol=list(sol), check=c)
 
 
+def eq_solutions(t):
+    """The solutions of an equation in one pronumeral, written in LaTeX (x = \\pm 6 gives both)."""
+    out = set()
+    for v in ([t.replace('\\pm', '+'), t.replace('\\pm', '-')] if '\\pm' in t else [t]):
+        l, r = split_eq(v)
+        e = ev(P(l)) - ev(P(r))
+        (x,) = e.free_symbols
+        out |= set(sp.solve(e, x))
+    return out
+
+
+def identity(l, r):
+    """l = r for all values. Index laws such as (a^m)^n = a^(mn) need positive bases to simplify."""
+    if same(sp.expand(l), sp.expand(r)):
+        return True
+    d = l - r
+    d = d.xreplace({x: sp.Symbol(x.name, positive=True) for x in d.free_symbols})
+    return sp.simplify(sp.powsimp(sp.powdenest(sp.expand_power_base(d, force=True), force=True), force=True)) == 0
+
+
 def check_help(sec):
     """Rules are identities (unless marked 'formula'); each mistake is wrong and its fix right (unless marked
     'text'); worked parts, the fill-the-gaps example and the quick checks are checked like questions."""
@@ -613,13 +637,24 @@ def check_help(sec):
             continue
         try:
             l, r = split_eq(latex)
-            if not same(sp.expand(P(l)), sp.expand(P(r))):
+            if not identity(P(l), P(r)):
                 errs.append(f'rule {label}: {latex} is not an identity')
         except Exception as ex:
             errs.append(f'rule {label}: could not check ({ex})')
     for m in sec.get('mistakes', []):
         wrong, right = m[0], m[1]
         if len(m) > 3 and m[3] == 'text':
+            continue
+        if '\\Rightarrow' in wrong and '\\Rightarrow' in right:     # a solving step: same solutions or not?
+            try:
+                before, after = [eq_solutions(t) for t in right.split('\\Rightarrow')]
+                if before != after:
+                    errs.append(f'mistake fix {right}: the step changes the solutions {before} -> {after}')
+                before, after = [eq_solutions(t) for t in wrong.split('\\Rightarrow')]
+                if before == after:
+                    errs.append(f'mistake {wrong}: the step is actually correct')
+            except Exception as ex:
+                errs.append(f'mistake {wrong}: could not check ({ex})')
             continue
         try:
             wl, wr = split_eq(wrong)
@@ -647,9 +682,30 @@ def check_help(sec):
         e, _ = check_question(_fake(sc['check'], sc['q'], sc['answer']))
         errs += [f'scaffold: {x}' for x in e]
         errs += [f'scaffold: {x}' for x in check_fills(sc)]
+        errs += [f'scaffold: {x}' for x in printed_matches_checked(sc['check'], sc['q'], sc['answer'])]
     for i, qc in enumerate(sec.get('checks', []), 1):
         e, _ = check_question(_fake(qc['check'], qc['q'], qc['ans']))
         errs += [f'quick check {i}: {x}' for x in e]
+        errs += [f'quick check {i}: {x}' for x in printed_matches_checked(qc['check'], qc['q'], qc['ans'])]
+    return errs
+
+
+def _cmp(s):
+    return norm_ans(s).replace('times', '*').replace('div', '/')
+
+
+def printed_matches_checked(chk, q, ans, sol=()):
+    """When a check carries its own expr/ans, the printed question and answer must show exactly those. In a word
+    problem the student forms the expression, so it may appear in the printed answer or working instead; in a
+    fill-the-gap question the printed answer is what goes in the brackets of the checked answer. formed=True marks an
+    expression the student builds from the words (area / width) that the working shows in another form."""
+    errs = []
+    if 'expr' in chk and not chk.get('formed') and not any(_cmp(chk['expr']) in _cmp(t) for t in [q, ans, *sol]):
+        errs.append(f'the printed question does not show the checked expression {chk["expr"]!r}')
+    if 'ans' in chk:
+        c, a = _cmp(chk['ans']), _cmp(ans)
+        if c not in a and '(' + a + ')' not in c:
+            errs.append(f'the printed answer {ans!r} is not the checked answer {chk["ans"]!r}')
     return errs
 
 
@@ -661,6 +717,8 @@ def main():
             for q in b['qs'] + []:
                 total += 1
                 errs, unchecked = check_question(q)
+                if isinstance(q['check'], dict):
+                    errs += printed_matches_checked(q['check'], q['q'], q['ans'], q['sol'])
                 nun += len(unchecked)
                 if errs:
                     bad += 1

@@ -178,6 +178,11 @@ b, strong { font-weight: 600; }
 .wpart { border-left: 0.8mm solid var(--line); padding: 0.6mm 0 0.6mm 2mm; }
 .wpart .wq { font-weight: 600; margin-bottom: 0.6mm; display: flex; gap: 1.4mm; align-items: center; }
 .wpart .ws { font-size: 8.4pt; line-height: 1.38; color: #2b3140; }
+.wpart .wqt { font-weight: 600; line-height: 1.3; }
+.wfr { display: flex; gap: 2mm; align-items: flex-start; }
+.wfr .ws { flex: 1 1 auto; min-width: 0; }
+.wfig { flex: 0 0 auto; }
+.wfig svg { width: 100%; height: auto; display: block; }
 .scaf .ss2 { font-size: 8.8pt; line-height: 1.5; margin: 0 0 1.2mm; }
 .scaf .katex .boxed { border-color: var(--hue) !important; }
 .qcs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
