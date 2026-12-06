@@ -90,7 +90,7 @@ WEEKS[2] = dict(calc=False, qs=[
        r"$x = 1$: $\ y = 3$; $\ x = 2$: $\ y = 1$"],
       num('tuple(5 - 2*x for x in (-2, -1, 0, 1, 2))', (9, 7, 5, 3, 1), show=False, texts=['9$, $7$, $5$, $3$, $1']),
       size='l'),
-    Q(r"Which two of these lines are parallel? Explain. $\quad y = 2x + 3, \quad y = 3x + 2, \quad y = 2x - 5, \quad y = -2x + 3$",
+    Q(r"Which two of these lines are parallel? Explain. $\quad y = 2x + 3$, $\quad y = 3x + 2$, $\quad y = 2x - 5$, $\quad y = -2x + 3$",
       r"$y = 2x + 3$ and $y = 2x - 5$",
       [r"Parallel lines have the same gradient.", r"The gradients are $2$, $3$, $2$ and $-2$.",
        r"$y = 2x + 3$ and $y = 2x - 5$ both have gradient $2$, so they are parallel."],

@@ -324,14 +324,19 @@ def check_question(q):
     except Exception as ex:
         errs.append(f'{kind}: could not check ({type(ex).__name__}: {ex})')
 
-    # accepted forms must equal the answer
-    if kind in ('value', 'expand', 'factor', 'simplify') and q.get('accept'):
+    # accepted forms must equal the answer (and name the same unknown: k = -2.5 for k = -5/2)
+    if q.get('accept'):
         try:
-            ref = P(split_eq(aseg[0])[-1])
+            ref_parts = split_eq(aseg[0])
+            ref = P(ref_parts[-1])
+            ref_lhs = ref_parts[0].strip() if len(ref_parts) > 1 and re.fullmatch(r'\s*[A-Za-z]\s*', ref_parts[0]) else None
             for f in q['accept']:
                 for s in math_segments(f):
-                    if not same(P(split_eq(s)[-1]), ref):
+                    parts = split_eq(s)
+                    if not same(P(parts[-1]), ref):
                         errs.append(f'accepted form {s!r} differs from the answer')
+                    if ref_lhs and (len(parts) < 2 or parts[0].strip() != ref_lhs):
+                        errs.append(f'accepted form {s!r} does not give {ref_lhs}')
         except Exception as ex:
             errs.append(f'accepted forms: could not check ({ex})')
     sol_errs, unchecked = check_lines(q['sol'], kind, chk, q)

@@ -2,6 +2,8 @@
 // Builds the Summer Intensive booklets from data/book.json (make it with content/build_data.py).
 //   node build.js proof        4-page style proof: cover, Week 1 page 1, Help Booklet §G (2 pages)
 //   node build.js help | workbook | solutions | all
+// The Workbook's "Stuck? Help Booklet §X (p. N)" page numbers come from the Help Booklet build
+// (saved in out/help-anchors.json), so build the Help Booklet first.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -9,6 +11,14 @@ const { chromium } = require('playwright');
 const { shell } = require('./lib/doc');
 const wb = require('./lib/workbook');
 const help = require('./lib/help');
+const sol = require('./lib/solutions');
+
+const NAMES = {
+  help: 'Yr8_Summer_Intensive_Ready_for_Yr9_Advanced_Help_Booklet',
+  workbook: 'Yr8_Summer_Intensive_Ready_for_Yr9_Advanced_Workbook',
+  solutions: 'Yr8_Summer_Intensive_Ready_for_Yr9_Advanced_Worked_Solutions',
+};
+const DOC_TITLE = 'Summer Intensive: Ready for Year 9 Advanced';
 
 const OUT = path.join(__dirname, 'out');
 const book = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'book.json'), 'utf8'));
@@ -27,6 +37,8 @@ async function render(name, html) {
   const pdf = path.join(OUT, name + '.pdf');
   await page.pdf({ path: pdf, preferCSSPageSize: true, printBackground: true });
   await browser.close();
+  // Chrome writes each rounded corner as four curves at full precision: merge and round them (looks the same).
+  execFileSync('python3', [path.join(__dirname, 'tools', 'shrink_pdf.py'), pdf], { stdio: 'ignore' });
   const kb = (fs.statSync(pdf).size / 1024).toFixed(0);
   console.log(`${name}.pdf: ${res.pages} pages, ${kb} KB`);
   for (const r of res.report) console.log(`  ⚠ p.${r.page} ${r.id}: ${r.problem}`);
@@ -37,9 +49,34 @@ function helpHtml(sections) {
   return shell('Help Booklet', sections.map((s) => help.section(s, book.blocks[s.block])).join(''));
 }
 
+async function buildHelp() {
+  const html = shell(`${DOC_TITLE} · Help Booklet`, help.cover(book) +
+    book.help.map((s) => help.section(s, book.blocks[s.block])).join('') + help.answers(book));
+  const res = await render(NAMES.help, html);
+  fs.writeFileSync(path.join(OUT, 'help-anchors.json'), JSON.stringify(res.anchors, null, 1));
+  return res;
+}
+
+async function buildWorkbook() {
+  const anchorsFile = path.join(OUT, 'help-anchors.json');
+  if (!fs.existsSync(anchorsFile)) await buildHelp();
+  const helpPages = JSON.parse(fs.readFileSync(anchorsFile, 'utf8'));
+  const html = shell(`${DOC_TITLE} · Workbook`, wb.cover(book) +
+    book.weeks.map((w) => wb.weekFlow(book, w, helpPages)).join('') + wb.answerKey(book));
+  return render(NAMES.workbook, html);
+}
+
+async function buildSolutions() {
+  const html = shell(`${DOC_TITLE} · Worked Solutions`, sol.cover(book) + book.weeks.map((w) => sol.weekFlow(book, w)).join(''));
+  return render(NAMES.solutions, html);
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const what = process.argv[2] || 'proof';
+  if (what === 'help' || what === 'all') await buildHelp();
+  if (what === 'workbook' || what === 'all') await buildWorkbook();
+  if (what === 'solutions' || what === 'all') await buildSolutions();
   if (what === 'proof') {
     const h = await render('proof-help', helpHtml(book.help));
     const helpPages = h.anchors;

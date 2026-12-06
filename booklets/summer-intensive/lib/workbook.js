@@ -109,4 +109,36 @@ function cover(book) {
 </div></div></section>\n`;
 }
 
-module.exports = { cover, weekFlow, card, rows, TITLE };
+// The short answer key at the back. Accepted equivalent forms are listed after the answer.
+function plain(t) { return t.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2').replace(/[\s$\\{}]/g, ''); }
+
+function answerEntry(q) {
+  const alts = (q.accept || []).filter((a) => !plain(q.ans).includes(plain(a)));
+  const also = alts.length ? ` <span class="alt">(or ${alts.map((a) => tex(a)).join(', ')})</span>` : '';
+  return `<div class="ae"><b>${q.num}</b> ${tex(q.ans)}${also}</div>`;
+}
+
+const AK_NOTE = 'Short answers only: the full working for every question is in the Worked Solutions booklet. An ' +
+  'equivalent answer is also correct (for example, $\\tfrac{1}{2}$ or $0.5$) unless the question asks for a particular ' +
+  'form, such as a mixed numeral or a number of decimal places. In a factorised answer the factors can be in either ' +
+  'order: $3x(x - 2)$ and $(x - 2) \\times 3x$ are the same. For "explain" and "show that" questions the answer gives ' +
+  'the key fact; your own answer should also say why.';
+
+function answerKey(book) {
+  let s = `<section class="flow" data-first="run" data-rest="run" data-theme="ak" data-hdr="../assets/cover.jpg"
+ data-lab="<b>ANSWERS</b>" data-foot="${TITLE} · Workbook · Answers">
+<div class="it ak-title" data-anchor="answers"><h2>Answers</h2>
+<div class="aksub">${tex(AK_NOTE)}</div></div>\n`;
+  for (const w of book.weeks) {
+    s += `<div class="it akw keepnext wk${w.n}"><span>Week ${w.n} · ${WEEK[w.n].name}</span><small>${tex(w.level)}</small></div>\n`;
+    w.blocks.forEach((blk, i) => {
+      s += `<div class="it akb wk${w.n} hue${(i % 3) + 1}"><span class="bt">${blk.block}</span><div class="aks">${blk.qs.map(answerEntry).join('')}</div></div>\n`;
+    });
+    if (w.challenge.length) {
+      s += `<div class="it akb wk${w.n} hue3 akx"><span class="bt">${icons.flag()}</span><div class="aks">${w.challenge.map(answerEntry).join('')}</div></div>\n`;
+    }
+  }
+  return s + '</section>\n';
+}
+
+module.exports = { cover, weekFlow, answerKey, card, rows, TITLE };

@@ -165,11 +165,11 @@ b, strong { font-weight: 600; }
 .h2col .hbox { margin: 0; }
 .ideas ul { margin: 0; padding-left: 4mm; }
 .ideas li { margin: 0 0 1.1mm; line-height: 1.34; }
-.rule { padding: 1.2mm 2mm 1.4mm; border-radius: 1.8mm; background: var(--tint); margin: 0 0 1.3mm; }
-.rule .rh { display: flex; align-items: center; justify-content: space-between; min-height: 3.6mm; }
-.rule .rn { font-size: 7.4pt; font-weight: 600; color: #3b4252; line-height: 1.2; letter-spacing: 0.02em; }
-.rule .rx { margin-top: 0.4mm; }
-.rule .lvl { flex: 0 0 auto; line-height: 1; }
+.hrule { padding: 1.2mm 2mm 1.4mm; border-radius: 1.8mm; background: var(--tint); margin: 0 0 1.3mm; }
+.hrule .rh { display: flex; align-items: center; justify-content: space-between; min-height: 3.6mm; }
+.hrule .rn { font-size: 7.4pt; font-weight: 600; color: #3b4252; line-height: 1.2; letter-spacing: 0.02em; }
+.hrule .rx { margin-top: 0.4mm; }
+.hrule .lvl { flex: 0 0 auto; line-height: 1; }
 .mist { display: grid; grid-template-columns: 1fr 1fr 1.05fr; gap: 1.2mm 2mm; align-items: center; font-size: 8.4pt; }
 .mist .w, .mist .r { padding: 1mm 1.6mm; border-radius: 1.6mm; display: flex; align-items: center; gap: 1.2mm; }
 .mist .w { background: #fdecec; } .mist .r { background: #e9f6ec; }
@@ -190,4 +190,94 @@ b, strong { font-weight: 600; }
 .qc .wk { margin-top: 1.2mm; flex: 1; min-height: 15mm; }
 .hnote { font-size: 7.4pt; color: #6b7280; margin-top: 1.6mm; }
 
-.hbox .rule .rx, .hbox .wq, .mist .w, .mist .r { overflow: visible; }
+.hbox .hrule .rx, .hbox .wq, .mist .w, .mist .r { overflow: visible; }
+
+/* ---------------------------------------------------------------- Help Booklet and Worked Solutions covers */
+.cv-art.ca2 { height: 133mm; }
+.cv-body.cb2 { top: 104mm; }
+.hc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin-top: 5mm; }
+.hc-use h3, .hc-toc h3 { margin: 0 0 1.8mm; font-size: 9pt; color: #1f2430; letter-spacing: 0.04em; text-transform: uppercase; }
+.hc-use ol { margin: 0; padding-left: 4.6mm; font-size: 8.4pt; line-height: 1.38; color: #2b3140; }
+.hc-use li { margin: 0 0 1.5mm; padding-left: 0.6mm; }
+.hc-use li::marker { font-weight: 700; color: #5b3fd1; }
+.hc-row { display: flex; align-items: center; gap: 2mm; padding: 0.9mm 0; border-bottom: 0.25mm solid #e3e6ec; font-size: 8.4pt; }
+.hc-row .bt { flex: 0 0 auto; width: 6mm; height: 6mm; border-radius: 1.6mm; color: #fff; font-weight: 700; font-size: 9.4pt; display: flex; align-items: center; justify-content: center; }
+.hc-row.hc-ans .bt { background: #e9f6ec; }
+.hc-row .hc-t { font-weight: 600; color: #1f2430; }
+.hc-row .hc-d { flex: 1; border-bottom: 0.3mm dotted #b8bfcc; margin-bottom: 1mm; align-self: flex-end; }
+.hc-row .hc-p { white-space: nowrap; color: #3b4252; }
+.hc-keys { margin-top: auto; padding-top: 3mm; }
+.sc-w { display: grid; grid-template-columns: 15mm 22mm 1fr auto; align-items: center; gap: 2mm; padding: 1.2mm 0; border-bottom: 0.25mm solid #e3e6ec; font-size: 8.4pt; }
+.sc-w .sc-n { background: var(--c); color: #fff; font-weight: 700; border-radius: 1.6mm; padding: 0.6mm 1.6mm; font-size: 7.8pt; text-align: center; }
+.sc-w .sc-name { font-weight: 600; color: var(--c); }
+.sc-w .sc-l { color: #3b4252; font-size: 7.6pt; }
+.sc-w .sc-p { white-space: nowrap; color: #3b4252; }
+
+/* ---------------------------------------------------------------- answer pages (neutral theme) */
+.ak { --h1: #3b4252; --m1: #d0d4dc; --t1: #f3f4f6; --hue: #3b4252; --tint: #f3f4f6; --line: #d0d4dc; }
+.ak-title { margin: 0 0 3mm; }
+.ak-title h2 { margin: 0; font-size: 17pt; color: #1f2430; line-height: 1.15; }
+.ak-title .aksub { font-size: 7.9pt; color: #3b4252; margin-top: 1.2mm; line-height: 1.38; }
+.akw { display: flex; align-items: baseline; gap: 3mm; margin: 2.4mm 0 1.6mm; padding: 1.1mm 2.6mm; border-radius: 2mm; background: var(--h1); color: #fff; font-weight: 700; font-size: 10pt; }
+.akw small { font-weight: 400; font-size: 7.6pt; }
+.akw .ic-star polygon { stroke: #fff; }
+.akb { display: flex; gap: 2mm; align-items: flex-start; margin: 0 0 1.3mm; padding: 1.1mm 1.6mm; border-radius: 1.8mm; background: var(--tint); border: 0.3mm solid var(--line); }
+.akb .bt { flex: 0 0 auto; width: 5.6mm; height: 5.6mm; border-radius: 1.4mm; background: var(--hue); color: #fff; font-weight: 700; font-size: 9pt; display: flex; align-items: center; justify-content: center; }
+.aks { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.9mm 3mm; font-size: 7.9pt; line-height: 1.3; padding-top: 0.5mm; }
+.ae b { color: var(--hue); margin-right: 0.6mm; font-weight: 700; }
+.ae .alt { color: #6b7280; }
+.akx .aks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ae .katex { white-space: normal; }
+
+/* Help Booklet answers */
+.ha-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin: 0 0 3mm; }
+.ha { border: 0.35mm solid var(--line); border-radius: 2.4mm; padding: 1.8mm 2.2mm; background: #fff; }
+.ha-h { display: flex; align-items: center; gap: 1.8mm; margin-bottom: 1.2mm; color: var(--hue); font-size: 9pt; }
+.ha-h .bt { flex: 0 0 auto; width: 6mm; height: 6mm; border-radius: 1.6mm; background: var(--hue); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.ha-s { background: var(--tint); border-radius: 1.6mm; padding: 1.1mm 1.6mm; margin-top: 1.1mm; font-size: 8.2pt; }
+.ha-l { display: inline-block; font-size: 6.8pt; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--hue); margin-right: 1mm; }
+.ha-f { display: flex; flex-wrap: wrap; gap: 0.8mm 3mm; margin-top: 0.6mm; }
+.hf { display: inline-flex; align-items: center; gap: 0.8mm; }
+.hf i { font-style: normal; font-size: 6.4pt; color: #fff; background: var(--hue); border-radius: 50%; width: 3.6mm; height: 3.6mm; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
+.ha-a { margin-top: 0.8mm; }
+.ha-qs { display: flex; flex-wrap: wrap; gap: 0.8mm 4mm; margin-top: 0.6mm; align-items: center; }
+.ha-q { display: flex; gap: 1.2mm; align-items: center; }
+.ha-q .qn { min-width: 4.4mm; height: 4.4mm; font-size: 7pt; border-radius: 2.2mm; }
+
+/* ---------------------------------------------------------------- Worked Solutions (two columns) */
+.page .content.cols2 { display: flex; gap: 6mm; }
+.content.cols2 > .col { flex: 1 1 0; min-width: 0; height: 100%; }
+.swh { display: flex; align-items: baseline; gap: 2.4mm; margin: 0 0 2.4mm; padding: 1.4mm 2.6mm; border-radius: 2.2mm; background: var(--h1); color: #fff; }
+.swh .wn { font-weight: 700; font-size: 12pt; }
+.swh .wname { font-weight: 600; font-size: 10pt; }
+.swh .wl { margin-left: auto; font-size: 7.4pt; }
+.swh .ic-star polygon { stroke: #fff; }
+.sbh { display: flex; align-items: center; gap: 1.6mm; margin: 0.6mm 0 1.6mm; border-bottom: 0.45mm solid var(--hue); padding-bottom: 0.6mm; }
+.sbh .bt { flex: 0 0 auto; width: 5.6mm; height: 5.6mm; border-radius: 1.4mm; background: var(--hue); color: #fff; font-weight: 700; font-size: 9pt; display: flex; align-items: center; justify-content: center; }
+.sbh .bn { font-weight: 700; font-size: 8.8pt; color: var(--hue); line-height: 1.15; }
+.sbh .qr { margin-left: auto; font-size: 7pt; color: #6b7280; white-space: nowrap; }
+.sol { display: flow-root; margin: 0 0 1.5mm; padding: 0 0 1.4mm; border-bottom: 0.25mm solid var(--line); }
+.sol .sq { display: flex; gap: 1.3mm; align-items: flex-start; font-size: 7.7pt; line-height: 1.32; color: #4b5563; }
+.sol .sq .qn { min-width: 4.8mm; height: 4.8mm; font-size: 7.4pt; border-radius: 2.4mm; }
+.sol .sq .qlv { height: 4.8mm; }
+.sol .sqt { flex: 1 1 auto; min-width: 0; padding-top: 0.35mm; }
+.sol .sw { margin: 0.7mm 0 0 6.1mm; font-size: 8.3pt; line-height: 1.4; color: #1f2430; }
+.sol .sw > div { margin: 0 0 0.8mm; }
+.sol .sa { margin: 0.5mm 0 0 6.1mm; font-size: 8.2pt; font-weight: 600; color: #1f2430; }
+.sol .sa > span:first-child { font-size: 6.8pt; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: var(--hue); border-radius: 1.2mm; padding: 0.2mm 1.2mm; margin-right: 0.8mm; }
+.sol .sw .katex, .sol .sa .katex { white-space: normal; }
+.sfig { float: right; margin: 0.8mm 0 0.6mm 2mm; }
+.sfig svg { width: 100%; height: auto; display: block; }
+.xsol .sq .qn { background: var(--h3); }
+
+/* Help Booklet: the fill-the-gaps question, the notes box, and the cover's list of parts */
+.scaf .scq { font-weight: 600; font-size: 9.2pt; margin: 0 0 1.6mm; padding: 1mm 2mm; border-radius: 1.6mm; background: var(--tint); display: inline-block; }
+.notes { display: flex; flex-direction: column; min-height: 30mm; }
+.notes .nl-area { flex: 1 1 auto; }
+.notes .nl { height: 7.5mm; border-bottom: 0.3mm solid var(--line); }
+.hc-h2 { margin-top: 4mm !important; }
+.hc-parts { display: flex; flex-wrap: wrap; gap: 1.4mm 2mm; font-size: 7.8pt; color: #2b3140; }
+.hc-parts span { display: inline-flex; align-items: center; gap: 1.2mm; border: 0.3mm solid #e3e6ec; border-radius: 1.8mm; padding: 0.6mm 1.8mm 0.6mm 0.8mm; }
+.hc-parts i { font-style: normal; width: 4mm; height: 4mm; border-radius: 50%; background: #5b3fd1; color: #fff; font-size: 6.6pt; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.qcs.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.4mm; }
+.wpart .ws > div { margin: 0 0 0.45mm; }

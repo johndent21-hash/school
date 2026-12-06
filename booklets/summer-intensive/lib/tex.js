@@ -34,8 +34,13 @@ function bigFrac(src) {
   return out;
 }
 
+// \blank{w}: a box to write in, w em wide on the page before scaling up by 1.4, about 6 mm tall.
+function blanks(src) {
+  return src.replace(/\\blank\{([\d.]+)\}/g, (m, w) => `\\boxed{\\rule[-0.3em]{0pt}{1.25em}\\hspace{${(1.4 * w).toFixed(2)}em}}`);
+}
+
 function math(src, display = false) {
-  return katex.renderToString(bigFrac(src), { throwOnError: true, displayMode: display, output: 'html',
+  return katex.renderToString(bigFrac(blanks(src)), { throwOnError: true, displayMode: display, output: 'html',
     macros: { ...MACROS }, strict: 'ignore' });
 }
 

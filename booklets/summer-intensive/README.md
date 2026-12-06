@@ -14,6 +14,7 @@ Block G (factorising) is common factors only, up to a negative HCF.
 ```bash
 npm install                      # KaTeX
 python3 tools/julia.py           # Julia-set banners and covers -> assets/
+python3 tools/strips.py          # running-header strips for the Worked Solutions -> assets/
 python3 content/build_data.py    # questions and Help sections -> data/book.json (add --proof while incomplete)
 python3 tools/verify.py          # checks every answer and worked-solution line with sympy
 node build.js proof              # style proof -> out/Style_Proof.pdf
