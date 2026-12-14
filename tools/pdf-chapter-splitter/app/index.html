@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Textbook chapter splitter</title>
+<meta name="claude:search" content="A tool that splits a textbook PDF into one PDF per chapter, entirely in the browser. Drop in a PDF; it finds chapters from bookmarks or from running headings such as 'Chapter 7 | Decimals', shows each chapter's first page, lets you adjust names and start pages, then downloads every chapter as a zip. Locked PDFs keep their original lock. Similar to a PDF splitter or page-range extractor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f4eeea);--mute:light-dark(#5d5753,#b3a9a3);
+  --line:light-dark(#dedad7,#3a2f2a);--card:light-dark(#ffffff,#1b1411);--soft:light-dark(#f6f4f2,#1f1714);
+  --acc:#ff4a1c;--acc-ink:#111111;--warn:light-dark(#a33a00,#ff9a6e);--ok:light-dark(#1d6b35,#7fd69b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}
+h2{font-size:26px}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card)}
+input:focus-visible,select:focus-visible,button:focus-visible,.drop:focus-visible,canvas:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;cursor:pointer;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.go{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button.icon{min-width:44px;padding:8px}
+label{font-size:14px;color:var(--mute)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+header{background:var(--acc);color:var(--acc-ink)}
+header .wrap{padding-block:28px 26px;display:grid;gap:8px}
+header p{margin:0;max-width:62ch;font-size:17px}
+main .wrap{padding-block:24px 120px;display:grid;gap:22px}
+.drop{min-height:min(62vh,520px);border:3px dashed var(--acc);border-radius:16px;padding:clamp(20px,4vw,40px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px);gap:24px;align-items:center;cursor:pointer;background:var(--soft)}
+.drop.over{background:color-mix(in srgb,var(--acc) 14%,var(--bg))}
+.drop strong{font-size:22px;display:block;margin-bottom:6px}
+.drop svg{width:100%;height:auto}
+.drop ul{margin:10px 0 0;padding-left:20px;color:var(--mute)}
+@media(max-width:700px){.drop{grid-template-columns:1fr}.drop svg{max-width:220px}}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end}
+.bar>div{display:grid;gap:4px}
+.summary{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;padding:14px 16px;border-radius:12px;background:var(--soft)}
+.summary b{font-size:18px}
+.lock{color:var(--warn)}
+.progress{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#status{min-height:1.5em;color:var(--mute)}
+#status.err{color:var(--warn);font-weight:600}
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:44px 84px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
+.row.off{opacity:.55}
+.row.bad{border-color:var(--warn)}
+.row input[type=checkbox]{width:26px;height:26px;min-height:0;accent-color:var(--acc);justify-self:center}
+.row canvas{width:84px;height:auto;aspect-ratio:auto 3/4;background:var(--soft);border:1px solid var(--line);border-radius:4px;cursor:zoom-in;display:block}
+.fields{display:grid;gap:8px}
+.line1{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px}
+.line2{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;color:var(--mute)}
+.line2 input{width:86px}
+.start{display:flex;align-items:center;gap:4px}
+.fname{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.acts{display:flex;gap:6px}
+@media(max-width:640px){.foot .grow{flex-basis:100%}.foot button{flex:1 1 0;padding-inline:8px}.row{grid-template-columns:34px 64px minmax(0,1fr)}.row canvas{width:64px}.acts{grid-column:2/-1;justify-content:flex-start}}
+.foot{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1.5px solid var(--line);z-index:5}
+.foot .wrap{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding-block:12px}
+.foot .grow{flex:1 1 220px;display:grid;gap:6px}
+.hint{font-size:14px;color:var(--mute);margin:0}
+dialog{border:0;border-radius:14px;padding:0;width:min(760px,96vw);max-height:96vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.6)}
+.dlg{display:grid;gap:10px;padding:14px}
+.dlg .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.dlg canvas{width:100%;height:auto;max-height:70vh;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line)}
+.dlg .btns{display:flex;flex-wrap:wrap;gap:8px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Textbook chapter splitter</h1>
+  <p>Turn a whole-textbook PDF into one PDF per chapter. Everything happens in this browser tab, so the file never leaves your computer.</p>
+</div></header>
+
+<main><div class="wrap">
+  <section id="start">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a PDF">
+      <div>
+        <strong>Drop a textbook PDF here, or click to choose one</strong>
+        <span>Big files are fine: a 20 MB textbook is usually read in well under a minute.</span>
+        <ul>
+          <li>Chapters are found from the PDF's bookmarks, or from headings such as "Chapter 7 | Decimals".</li>
+          <li>Check each chapter's first page, fix names or start pages, then download them all as a zip.</li>
+          <li>If the publisher locked the PDF, each chapter keeps exactly the same lock.</li>
+        </ul>
+      </div>
+      <svg viewBox="0 0 260 170" aria-hidden="true">
+        <rect x="8" y="22" width="92" height="126" rx="6" fill="#111"/>
+        <rect x="16" y="30" width="76" height="110" rx="3" fill="#fff"/>
+        <g fill="#111"><rect x="26" y="44" width="50" height="7"/><rect x="26" y="60" width="56" height="3"/><rect x="26" y="68" width="48" height="3"/><rect x="26" y="76" width="54" height="3"/><rect x="26" y="96" width="40" height="7"/><rect x="26" y="112" width="56" height="3"/><rect x="26" y="120" width="44" height="3"/></g>
+        <path d="M108 85h34m-10-10 10 10-10 10" stroke="#ff4a1c" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <g><rect x="156" y="8" width="58" height="44" rx="5" fill="#ff4a1c"/><rect x="170" y="62" width="58" height="44" rx="5" fill="#ff4a1c"/><rect x="184" y="116" width="58" height="44" rx="5" fill="#ff4a1c"/></g>
+        <g font-family="sans-serif" font-weight="700" font-size="15" fill="#111"><text x="166" y="35">Ch 1</text><text x="180" y="89">Ch 2</text><text x="194" y="143">Ch 3</text></g>
+      </svg>
+    </div>
+    <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+  </section>
+
+  <section id="pwbox" hidden>
+    <form id="pwform" class="bar">
+      <div><label for="pw">This PDF needs a password to open</label><input id="pw" type="password" autocomplete="off"></div>
+      <button class="go" type="submit">Open</button>
+    </form>
+  </section>
+
+  <section id="work" hidden>
+    <div class="summary" id="summary"></div>
+  </section>
+
+  <div id="scan" hidden><div class="progress"><i id="scanbar"></i></div></div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section id="edit" hidden>
+    <div class="bar" style="margin-bottom:14px">
+      <div><label for="method">Find chapters using</label><select id="method"></select></div>
+      <div><label for="prefix">File names start with</label><input id="prefix" placeholder="e.g. Yr7" maxlength="40"></div>
+      <div><label>&nbsp;</label><button type="button" id="add">Add a split</button></div>
+      <div><label>&nbsp;</label><button type="button" id="undo" disabled>Undo</button></div>
+    </div>
+    <p class="hint">Each row starts a new file, which runs until the next row starts. Untick rows you don't want (contents, answers, index). Click a thumbnail to page through the book and move a start page.</p>
+    <div class="rows" id="rows" style="margin-top:12px"></div>
+  </section>
+</div></main>
+
+<div class="foot" id="foot" hidden><div class="wrap">
+  <div class="grow"><span id="footmsg"></span><div class="progress" id="splitprog" hidden><i id="splitbar"></i></div></div>
+  <button type="button" id="other">Another PDF</button>
+  <button type="button" class="go" id="all">Download chapters (.zip)</button>
+</div></div>
+
+<dialog id="dlg"><div class="dlg">
+  <div class="top"><b id="dlgtitle"></b><button type="button" id="dlgclose">Close</button></div>
+  <canvas id="big" tabindex="0" aria-label="Page preview"></canvas>
+  <div class="btns">
+    <button type="button" class="icon" id="prev" aria-label="Previous page">◀</button>
+    <button type="button" class="icon" id="next" aria-label="Next page">▶</button>
+    <input id="jump" type="number" min="1" aria-label="Go to PDF page" style="width:96px">
+    <button type="button" class="go" id="useStart"></button>
+    <button type="button" id="newHere">Start a new file here</button>
+  </div>
+</div></dialog>
+
+<script type="module">
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const say = (msg, err = false) => { $('status').textContent = msg; $('status').className = err ? 'err' : ''; };
+
+// ---------- state ----------
+let pdfjs = null, doc = null, bytes = null, fileName = '', labels = null, numPages = 0, password = '';
+let rows = [], history = [], nextId = 1, found = {}, scanToken = 0, busy = false;
+let worker = null, workerReady = null, pending = new Map(), lockInfo = null;
+let dlP = null;
+const getDl = () => (dlP ||= window.claude?.use ? window.claude.use('downloads').catch(() => null) : null);
+getDl();
+
+try { $('prefix').value = localStorage.getItem('splitter.prefix') || ''; } catch {}
+
+// ---------- loading ----------
+async function loadPdfjs() {
+  if (pdfjs) return pdfjs;
+  pdfjs = await import('./lib/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href;
+  return pdfjs;
+}
+
+function startWorker() {
+  if (worker) worker.terminate();
+  for (const p of pending.values()) p.reject(new Error('cancelled'));
+  pending = new Map();
+  worker = new Worker(new URL('lib/split-worker.js', location.href));
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'loaded') { pending.get('load')?.resolve(data); pending.delete('load'); }
+    else if (data.type === 'split') { const p = pending.get(data.id); pending.delete(data.id); data.ok ? p?.resolve(data) : p?.reject(new Error(data.error)); }
+    else if (data.type === 'load' && !data.ok) { pending.get('load')?.reject(new Error(data.error)); pending.delete('load'); }
+  };
+  worker.onerror = (e) => { for (const p of pending.values()) p.reject(new Error(e.message || 'worker error')); pending.clear(); };
+  workerReady = new Promise((resolve, reject) => pending.set('load', { resolve, reject }));
+  worker.postMessage({ type: 'load', bytes: bytes.slice().buffer, password });
+}
+
+let splitSeq = 0;
+function splitRange(range) {
+  const id = ++splitSeq;
+  return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ type: 'split', id, range }); });
+}
+
+async function openFile(file) {
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('That file is not a PDF.', true); return; }
+  scanToken++;
+  fileName = file.name; password = ''; rows = []; history = []; found = {}; lockInfo = null; thumbs.clear();
+  $('rows').textContent = ''; $('edit').hidden = true; $('foot').hidden = true; $('work').hidden = true;
+  say(`Opening ${file.name} (${mb(file.size)})…`);
+  bytes = new Uint8Array(await file.arrayBuffer());
+  await openDoc();
+}
+
+async function openDoc() {
+  try {
+    await loadPdfjs();
+    if (doc) { try { await doc.destroy(); } catch {} }
+    doc = await pdfjs.getDocument({ data: bytes.slice(), password: password || undefined, isEvalSupported: false,
+      wasmUrl: new URL('lib/pdfjs-wasm/', location.href).href }).promise;
+  } catch (e) {
+    if (e?.name === 'PasswordException') {
+      $('pwbox').hidden = false; $('pw').value = ''; $('pw').focus();
+      say(e.code === 2 ? 'That password did not work. Try again.' : 'This PDF is password-protected.', e.code === 2);
+      return;
+    }
+    say('Could not read this PDF: ' + (e?.message || e), true);
+    return;
+  }
+  $('pwbox').hidden = true;
+  numPages = doc.numPages;
+  try { labels = await doc.getPageLabels(); } catch { labels = null; }
+  if (labels && !labels.some((l) => l)) labels = null;
+  startWorker();
+  workerReady.then((info) => { lockInfo = info; showSummary(); }).catch((e) => say('The splitter could not start: ' + e.message, true));
+  showSummary();
+  $('work').hidden = false; $('start').hidden = true; $('foot').hidden = false;
+  await chooseMethod(true);
+}
+
+function mb(n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB'; }
+function label(p) { return labels?.[p - 1] || ''; }
+
+function showSummary() {
+  const parts = [`<b>${esc(fileName)}</b>`, `<span>${numPages} pages · ${mb(bytes.length)}</span>`];
+  if (lockInfo?.encrypted) {
+    const no = [];
+    if (lockInfo.perms['print high resolution'] === false) no.push('printing');
+    if (lockInfo.perms['extract for any purpose'] === false) no.push('copying');
+    if (lockInfo.perms['modify anything'] === false) no.push('editing');
+    parts.push(`<span class="lock">Locked by the publisher${no.length ? ' (no ' + no.join(', ') + ')' : ''}. Each chapter keeps the same lock.</span>`);
+  } else if (lockInfo) parts.push('<span>Not locked</span>');
+  $('summary').innerHTML = parts.join('');
+}
+
+// ---------- chapter detection ----------
+const CH_RE = /^(?:\d{1,4}\s+)?(?:chapter|unit|topic|module)\s+(\d{1,3})\b[\s|:.–—-]*(.*)$/i;
+const WEAK_RE = /^(review|revision|summary|test|quiz|checklist|problems?|challenge|project|investigation)\b/i; // "Chapter 1 review" is not a chapter start
+const BACK_RE = /^(answers?|answers to [a-z ]+|solutions|glossary|index|appendix|appendices|acknowledgements)$/i;
+
+function cleanTitle(t) {
+  t = String(t || '').replace(/\s+\d{1,4}\s*$/, '').replace(/^[\s|:.–—-]+|[\s|:.–—-]+$/g, '').replace(/\s+/g, ' ').trim();
+  if (t && t === t.toUpperCase() && /[A-Z]/.test(t)) t = t.charAt(0) + t.slice(1).toLowerCase();
+  return t.slice(0, 80);
+}
+
+async function fromBookmarks() {
+  let outline = null;
+  try { outline = await doc.getOutline(); } catch {}
+  if (!outline?.length) return null;
+  let level = outline;
+  while (level.length <= 2 && level.some((i) => i.items?.length)) level = level.flatMap((i) => (i.items?.length ? i.items : [i]));
+  const out = [];
+  for (const item of level) {
+    let dest = item.dest, page = null;
+    try {
+      if (typeof dest === 'string') dest = await doc.getDestination(dest);
+      if (Array.isArray(dest)) page = typeof dest[0] === 'object' && dest[0] ? (await doc.getPageIndex(dest[0])) + 1 : Number.isInteger(dest[0]) ? dest[0] + 1 : null;
+    } catch {}
+    if (!page) continue;
+    const title = String(item.title || '').trim();
+    const m = /(?:chapter|unit|topic|module)\s*(\d{1,3})/i.exec(title) || /^(\d{1,3})(?=[\s.:)–—-])/.exec(title);
+    const rest = m ? cleanTitle(title.replace(m[0], '')) : cleanTitle(title);
+    out.push({ n: m ? m[1] : '', title: rest || title, start: page });
+  }
+  out.sort((a, b) => a.start - b.start);
+  const uniq = out.filter((r, i) => i === 0 || r.start !== out[i - 1].start);
+  if (uniq.length < 2) return null;
+  const numbered = uniq.filter((r) => r.n).length;
+  uniq.forEach((r) => (r.on = numbered >= 2 ? !!r.n : true));
+  if (uniq[0].start > 1) uniq.unshift({ n: '', title: 'Front matter', start: 1, on: false });
+  return uniq;
+}
+
+async function readPage(p) {
+  const page = await doc.getPage(p);
+  const [, y0, , y1] = page.view;
+  const h = y1 - y0;
+  const tc = await page.getTextContent();
+  page.cleanup();
+  const items = [];
+  for (const it of tc.items) {
+    if (!it.str || !it.str.trim()) continue;
+    const t = it.transform;
+    items.push({ s: it.str, x: t[4], y: t[5], w: it.width || 0, size: Math.hypot(t[2], t[3]) || it.height || 0 });
+  }
+  items.sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of items) {
+    const cur = lines[lines.length - 1];
+    if (cur && Math.abs(cur.y - it.y) < Math.max(2, it.size * 0.5)) { cur.items.push(it); cur.size = Math.max(cur.size, it.size); }
+    else lines.push({ y: it.y, size: it.size, items: [it] });
+  }
+  const sizes = items.map((i) => i.size).sort((a, b) => a - b);
+  const median = sizes.length ? sizes[sizes.length >> 1] : 0;
+  const maxSize = sizes.length ? sizes[sizes.length - 1] : 0;
+  const rec = { maxSize, mentions: new Map(), back: null, bigText: '' };
+  let best = 0;
+  for (const l of lines) {
+    l.items.sort((a, b) => a.x - b.x);
+    const text = l.items.map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim();
+    const zone = l.y > y1 - 0.13 * h || l.y < y0 + 0.13 * h;
+    const big = median && l.size >= 1.6 * median;
+    if (zone || big) {
+      // A running head often has separate left and right parts (an ISBN, a page number, "Chapter 7 | Decimals"),
+      // so test each run of text between wide gaps as well as the whole line.
+      const segs = [[]];
+      l.items.forEach((it, k) => { const prev = l.items[k - 1]; if (prev && it.x - (prev.x + prev.w) > 1.5 * Math.max(it.size, prev.size)) segs.push([]); segs[segs.length - 1].push(it); });
+      for (const seg of [text, ...segs.map((g) => g.map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim())]) {
+        const m = CH_RE.exec(seg);
+        if (!m) continue;
+        const n = +m[1], title = cleanTitle(m[2]), weak = WEAK_RE.test(title);
+        const had = rec.mentions.get(n);
+        if (!had || (had.weak && !weak)) rec.mentions.set(n, { title: weak ? '' : title, big, weak });
+      }
+    }
+    if ((zone || big) && l.size >= 0.85 * maxSize && BACK_RE.test(text)) rec.back = rec.back || cleanTitle(text);
+    if (l.size > best && /[A-Za-z]{3}/.test(text)) { best = l.size; rec.bigText = text; }
+  }
+  if (rec.mentions.size >= 3) rec.mentions.clear(); // a contents or answers page, not a chapter page
+  return rec;
+}
+
+async function fromText() {
+  const token = scanToken;
+  const recs = [];
+  $('scan').hidden = false;
+  for (let p = 1; p <= numPages; p++) {
+    if (token !== scanToken) return null;
+    try { recs.push(await readPage(p)); } catch { recs.push({ maxSize: 0, mentions: new Map(), back: null, bigText: '' }); }
+    if (p % 5 === 0 || p === numPages) { $('scanbar').style.width = (100 * p / numPages).toFixed(1) + '%'; say(`Reading headings: page ${p} of ${numPages}…`); }
+  }
+  $('scan').hidden = true;
+  // Chapters: a chapter number seen in a running head/footer (or a big heading) that is higher than the
+  // current one and confirmed on at least two pages within the next eight.
+  const chs = [];
+  let cur = null;
+  for (let i = 0; i < recs.length; i++) {
+    for (const [n, info] of recs[i].mentions) {
+      if (cur && n === cur.n) { cur.last = i; continue; }
+      if ((cur && n < cur.n) || info.weak) continue;
+      let seen = 0;
+      for (let j = i; j < Math.min(recs.length, i + 9); j++) if (recs[j].mentions.get(n)?.weak === false) seen++;
+      if (seen < 2 && !info.big) continue;
+      cur = { n, first: i, last: i, titles: [] };
+      chs.push(cur);
+    }
+    if (cur) for (const [n, info] of recs[i].mentions) if (n === cur.n && info.title) cur.titles.push(info.title);
+  }
+  if (chs.length < 2) return null;
+  // Move each start back to the chapter opener: the page with the largest type a few pages before the first running head.
+  let prevLast = -1;
+  for (const c of chs) {
+    let pick = c.first, size = recs[c.first].maxSize;
+    for (let j = c.first - 1; j >= Math.max(prevLast + 1, c.first - 3); j--) if (recs[j].maxSize > size * 1.05) { pick = j; size = recs[j].maxSize; }
+    c.start = pick + 1;
+    prevLast = c.last;
+  }
+  const out = chs.map((c) => {
+    const counts = {};
+    for (const t of c.titles) counts[t] = (counts[t] || 0) + 1;
+    let title = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '';
+    if (!title) title = cleanTitle(recs[c.start - 1].bigText) || `Chapter ${c.n}`;
+    return { n: String(c.n), title, start: c.start, on: true };
+  });
+  if (out[0].start > 1) out.unshift({ n: '', title: 'Front matter', start: 1, on: false });
+  // Back matter (answers, glossary, index) after the last chapter's running heads.
+  const lastCh = chs[chs.length - 1];
+  let kind = null;
+  for (let i = lastCh.first + 1; i < recs.length; i++) {
+    const b = recs[i].back;
+    if (!b) continue;
+    const k = b.toLowerCase().split(' ')[0];
+    if (k !== kind) { out.push({ n: '', title: b, start: i + 1, on: false }); kind = k; }
+  }
+  return out;
+}
+
+async function chooseMethod(first) {
+  const sel = $('method');
+  if (first) {
+    say('Looking for bookmarks…');
+    found.bookmarks = await fromBookmarks();
+    sel.innerHTML = '';
+    if (found.bookmarks) sel.add(new Option(`Bookmarks (${found.bookmarks.filter((r) => r.on).length} chapters)`, 'bookmarks'));
+    sel.add(new Option('Headings in the text', 'text'));
+    sel.add(new Option('Nothing: I will add splits myself', 'manual'));
+    sel.value = found.bookmarks ? 'bookmarks' : 'text';
+  }
+  const how = sel.value;
+  let list = null;
+  if (how === 'bookmarks') list = found.bookmarks;
+  if (how === 'text') {
+    if (!('text' in found)) {
+      const token = scanToken;
+      sel.disabled = true;
+      const res = await fromText();
+      sel.disabled = false;
+      if (token !== scanToken) return;
+      found.text = res;
+    }
+    list = found.text;
+  }
+  $('edit').hidden = false;
+  if (!list) {
+    rows = [mkRow({ n: '', title: stem(fileName), start: 1, on: true })];
+    say(how === 'manual' ? 'One row covers the whole book. Add splits where chapters begin.'
+      : 'No chapter headings were found (a scanned book has no text to read). Click the thumbnail to page through the book and use "Start a new file here" at each chapter.', how !== 'manual');
+  } else {
+    rows = list.map(mkRow);
+    const on = rows.filter((r) => r.on).length;
+    say(`Found ${on} chapter${on === 1 ? '' : 's'}${how === 'bookmarks' ? ' from the bookmarks' : ' from the page headings'}. Check the first page of each one before downloading.`);
+  }
+  history = [];
+  render();
+}
+
+function mkRow(r) { return { id: nextId++, on: r.on !== false, n: r.n || '', title: r.title || '', start: r.start }; }
+function stem(name) { return name.replace(/\.pdf$/i, ''); }
+
+// ---------- rows ----------
+function snapshot() { history.push(JSON.stringify(rows)); if (history.length > 100) history.shift(); $('undo').disabled = false; }
+function sortRows() { rows.sort((a, b) => a.start - b.start || a.id - b.id); }
+function endOf(i) { return i + 1 < rows.length ? rows[i + 1].start - 1 : numPages; }
+
+function fileNameFor(r) {
+  const slug = (s) => String(s).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const parts = [];
+  const pre = slug($('prefix').value);
+  if (pre) parts.push(pre);
+  if (r.n) parts.push('Ch' + String(r.n).padStart(2, '0'));
+  const t = slug(r.title);
+  if (t) parts.push(t);
+  if (!parts.length || (parts.length === 1 && pre)) parts.push('Pages_' + r.start);
+  return parts.join('_') + '.pdf';
+}
+
+function problems() {
+  const bad = new Map(), seen = new Map();
+  rows.forEach((r, i) => {
+    if (!Number.isInteger(r.start) || r.start < 1 || r.start > numPages) bad.set(r.id, `Start page must be 1 to ${numPages}`);
+    else if (i > 0 && rows[i - 1].start === r.start) { bad.set(r.id, 'Two rows start on the same page'); bad.set(rows[i - 1].id, 'Two rows start on the same page'); }
+    if (r.on) { const fn = fileNameFor(r).toLowerCase(); if (seen.has(fn)) { bad.set(r.id, 'Same file name as another row'); bad.set(seen.get(fn), 'Same file name as another row'); } else seen.set(fn, r.id); }
+  });
+  return bad;
+}
+
+function infoHtml(r, i, bad) {
+  if (bad.has(r.id)) return `<b>${esc(bad.get(r.id))}</b>`;
+  const end = endOf(i), count = end - r.start + 1;
+  const pl = label(r.start), el = label(end);
+  const printed = pl ? ` · printed p. ${esc(pl)}${el && el !== pl ? '–' + esc(el) : ''}` : '';
+  return `pages ${r.start}–${end} · ${count} page${count === 1 ? '' : 's'}${printed}`;
+}
+
+function render() {
+  sortRows();
+  const bad = problems();
+  $('rows').innerHTML = rows.map((r, i) => {
+    const fn = fileNameFor(r);
+    return `<div class="row${r.on ? '' : ' off'}${bad.has(r.id) ? ' bad' : ''}" data-id="${r.id}">
+      <input type="checkbox" data-k="on" ${r.on ? 'checked' : ''} aria-label="Include this file">
+      <canvas width="168" height="224" data-page="${r.start}" tabindex="0" aria-label="Preview page ${r.start}"></canvas>
+      <div class="fields">
+        <div class="line1">
+          <input data-k="n" value="${esc(r.n)}" placeholder="Ch" inputmode="numeric" aria-label="Chapter number">
+          <input data-k="title" value="${esc(r.title)}" placeholder="Title" aria-label="Title">
+        </div>
+        <div class="line2">
+          <span class="start">Starts at PDF page
+            <button type="button" class="icon" data-act="dec" aria-label="Start one page earlier">◀</button>
+            <input type="number" data-k="start" min="1" max="${numPages}" value="${r.start}" aria-label="Start page">
+            <button type="button" class="icon" data-act="inc" aria-label="Start one page later">▶</button></span>
+          <span data-info>${infoHtml(r, i, bad)}</span>
+        </div>
+        <div class="fname" data-fn>${esc(fn)}</div>
+      </div>
+      <div class="acts">
+        <button type="button" data-act="one" ${bad.has(r.id) ? 'disabled' : ''}>Download</button>
+        <button type="button" class="icon" data-act="del" aria-label="Remove this split" ${rows.length < 2 ? 'disabled' : ''}>✕</button>
+      </div></div>`;
+  }).join('');
+  $('rows').querySelectorAll('canvas').forEach((c) => seeThumb.observe(c));
+  updateFoot();
+}
+
+function updateFoot(msg = true) {
+  const on = rows.filter((r) => r.on);
+  $('all').disabled = !on.length || busy || problems().size > 0;
+  $('all').textContent = on.length === 1 ? 'Download 1 file' : `Download ${on.length} files (.zip)`;
+  if (!busy && msg) $('footmsg').textContent = on.length ? `${on.length} file${on.length === 1 ? '' : 's'} ticked` : 'Tick at least one row';
+}
+
+$('rows').addEventListener('change', (e) => {
+  const el = e.target, rowEl = el.closest('.row'); if (!rowEl) return;
+  const r = rows.find((x) => x.id === +rowEl.dataset.id); if (!r) return;
+  snapshot();
+  const k = el.dataset.k;
+  if (k === 'start') { r.start = Math.round(+el.value); render(); refocus(r.id, '[data-k=start]'); return; }
+  if (k === 'on') { r.on = el.checked; rowEl.classList.toggle('off', !r.on); }
+  else if (k === 'n') r.n = el.value.trim().slice(0, 6);
+  else if (k === 'title') r.title = el.value.trim().slice(0, 120);
+  refreshMarks();
+});
+function refocus(id, sel) { $('rows').querySelector(`.row[data-id="${id}"] ${sel}`)?.focus(); }
+// Re-check names and flags without rebuilding rows, so typing and tabbing are not interrupted.
+function refreshMarks() {
+  const bad = problems();
+  $('rows').querySelectorAll('.row').forEach((el) => {
+    const i = rows.findIndex((x) => x.id === +el.dataset.id), r = rows[i];
+    if (!r) return;
+    el.classList.toggle('bad', bad.has(r.id));
+    el.querySelector('[data-info]').innerHTML = infoHtml(r, i, bad);
+    el.querySelector('[data-act=one]').disabled = bad.has(r.id);
+    el.querySelector('[data-fn]').textContent = fileNameFor(r);
+  });
+  updateFoot();
+}
+$('rows').addEventListener('input', (e) => {
+  const el = e.target, rowEl = el.closest('.row'); if (!rowEl || !['n', 'title'].includes(el.dataset.k)) return;
+  const r = rows.find((x) => x.id === +rowEl.dataset.id);
+  rowEl.querySelector('[data-fn]').textContent = fileNameFor({ ...r, [el.dataset.k]: el.value.trim() });
+});
+$('rows').addEventListener('click', async (e) => {
+  const rowEl = e.target.closest('.row'); if (!rowEl) return;
+  const r = rows.find((x) => x.id === +rowEl.dataset.id); if (!r) return;
+  if (e.target.tagName === 'CANVAS') return openPreview(r.start, r.id);
+  const act = e.target.closest('button')?.dataset.act;
+  if (act === 'dec' || act === 'inc') { snapshot(); r.start = Math.min(numPages, Math.max(1, r.start + (act === 'inc' ? 1 : -1))); render(); refocus(r.id, `[data-act=${act}]`); }
+  if (act === 'del') { snapshot(); rows = rows.filter((x) => x !== r); render(); }
+  if (act === 'one') downloadRows([r]);
+});
+$('rows').addEventListener('keydown', (e) => { if (e.target.tagName === 'CANVAS' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); } });
+$('undo').onclick = undo;
+function undo() { if (!history.length) return; rows = JSON.parse(history.pop()); $('undo').disabled = !history.length; render(); }
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !$('dlg').open && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); undo(); }
+});
+$('add').onclick = () => {
+  const last = rows[rows.length - 1];
+  openPreview(last ? Math.min(numPages, last.start + 1) : 1, null);
+};
+$('prefix').addEventListener('input', () => {
+  try { localStorage.setItem('splitter.prefix', $('prefix').value); } catch {}
+  refreshMarks();
+});
+$('method').onchange = () => chooseMethod(false);
+
+// ---------- thumbnails and preview ----------
+const thumbs = new Map();
+const seeThumb = new IntersectionObserver((entries) => {
+  for (const en of entries) if (en.isIntersecting) { seeThumb.unobserve(en.target); drawThumb(en.target, +en.target.dataset.page); }
+}, { rootMargin: '400px' });
+let renderChain = Promise.resolve();
+function renderPage(p, width) {
+  const job = renderChain.then(async () => {
+    const page = await doc.getPage(p);
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: width / vp1.width });
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, canvas: c, viewport: vp }).promise;
+    page.cleanup();
+    return c;
+  });
+  renderChain = job.catch(() => {});
+  return job;
+}
+async function drawThumb(canvas, p) {
+  try {
+    if (!thumbs.has(p)) thumbs.set(p, renderPage(p, 168));
+    const src = await thumbs.get(p);
+    if (!canvas.isConnected) return;
+    canvas.width = src.width; canvas.height = src.height;
+    canvas.getContext('2d').drawImage(src, 0, 0);
+  } catch {}
+}
+
+let pv = { page: 1, rowId: null };
+async function showBig() {
+  const p = pv.page;
+  const pl = label(p);
+  $('dlgtitle').textContent = `PDF page ${p} of ${numPages}${pl ? ` (printed page ${pl})` : ''}`;
+  $('jump').value = p; $('jump').max = numPages;
+  $('prev').disabled = p <= 1; $('next').disabled = p >= numPages;
+  const r = rows.find((x) => x.id === pv.rowId);
+  $('useStart').hidden = !r;
+  if (r) $('useStart').textContent = `Start "${((r.n ? 'Ch ' + r.n + ' ' : '') + r.title).slice(0, 50)}" here`;
+  $('newHere').disabled = rows.some((x) => x.start === p);
+  try {
+    const c = await renderPage(p, Math.min(1200, Math.round(($('big').clientWidth || 700) * (window.devicePixelRatio || 1))));
+    if (pv.page !== p) return;
+    const big = $('big'); big.width = c.width; big.height = c.height; big.getContext('2d').drawImage(c, 0, 0);
+  } catch {}
+}
+function openPreview(p, rowId) { pv = { page: p, rowId }; if (!$('dlg').open) $('dlg').showModal(); showBig(); $('big').focus(); }
+const go = (d) => { pv.page = Math.min(numPages, Math.max(1, pv.page + d)); showBig(); };
+$('prev').onclick = () => go(-1);
+$('next').onclick = () => go(1);
+$('jump').onchange = () => { const v = Math.round(+$('jump').value); if (v >= 1 && v <= numPages) { pv.page = v; showBig(); } };
+$('dlg').addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+$('dlgclose').onclick = () => $('dlg').close();
+$('useStart').onclick = () => { const r = rows.find((x) => x.id === pv.rowId); if (!r) return; snapshot(); r.start = pv.page; render(); $('dlg').close(); };
+$('newHere').onclick = () => {
+  snapshot();
+  const idx = rows.filter((x) => x.start < pv.page).length;
+  const prevN = rows.slice(0, idx).reverse().find((x) => /^\d+$/.test(x.n));
+  rows.push(mkRow({ n: prevN ? String(+prevN.n + 1) : '', title: 'New section', start: pv.page, on: true }));
+  render(); $('dlg').close();
+  say(`Added a split at PDF page ${pv.page}. Give it a title.`);
+};
+
+// ---------- splitting and saving ----------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = ~0; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return ~c >>> 0; }
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), len = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, time, true); h.setUint16(12, date, true);
+    h.setUint32(14, crc, true); h.setUint32(18, len, true); h.setUint32(22, len, true); h.setUint16(26, nm.length, true);
+    parts.push(h, nm, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(12, time, true); c.setUint16(14, date, true);
+    c.setUint32(16, crc, true); c.setUint32(20, len, true); c.setUint32(24, len, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    central.push(c, nm);
+    off += 30 + nm.length + len;
+  }
+  const size = central.reduce((s, p) => s + p.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, e], { type: 'application/zip' });
+}
+
+async function save(name, blob) {
+  const p = getDl();
+  if (p) {
+    const dl = await p;
+    if (!dl) throw new Error('Downloads are not available in this view. Open the tool from your own Claude account to save files.');
+    $('footmsg').textContent = `Confirm the download of ${name} (${mb(blob.size)})…`;
+    try { await dl.save({ filename: name, data: blob }); return true; }
+    catch (e) { if (e?.code === 'declined') return false; throw new Error(e?.message || String(e)); }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+
+async function downloadRows(list) {
+  if (busy) return;
+  busy = true; updateFoot();
+  $('splitprog').hidden = false; $('splitbar').style.width = '0%';
+  try {
+    await workerReady;
+    const files = [];
+    for (const [k, r] of list.entries()) {
+      const i = rows.indexOf(r);
+      const range = `${r.start}-${endOf(i)}`;
+      $('footmsg').textContent = `Making ${fileNameFor(r)} (${k + 1} of ${list.length})…`;
+      const res = await splitRange(range);
+      files.push({ name: fileNameFor(r), data: new Uint8Array(res.bytes) });
+      $('splitbar').style.width = (100 * (k + 1) / list.length).toFixed(0) + '%';
+    }
+    let ok, total = files.reduce((s, f) => s + f.data.length, 0);
+    if (files.length === 1) ok = await save(files[0].name, new Blob([files[0].data], { type: 'application/pdf' }));
+    else {
+      const folder = (stem(fileName).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Textbook') + ' chapters';
+      $('footmsg').textContent = 'Packing the zip…';
+      ok = await save(folder + '.zip', makeZip(files.map((f) => ({ name: folder + '/' + f.name, data: f.data }))));
+    }
+    $('footmsg').textContent = ok ? `Saved ${files.length} file${files.length === 1 ? '' : 's'} (${mb(total)}).` : 'Download cancelled.';
+  } catch (e) {
+    $('footmsg').textContent = 'Something went wrong: ' + e.message;
+    say('Splitting failed: ' + e.message, true);
+  } finally {
+    busy = false; updateFoot(false);
+    setTimeout(() => { if (!busy) $('splitprog').hidden = true; }, 1500);
+  }
+}
+$('all').onclick = () => downloadRows(rows.filter((r) => r.on));
+$('other').onclick = () => $('file').click();
+
+// ---------- choosing a file ----------
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; openFile(f); };
+for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop' || e.target === drop) drop.classList.remove('over'); });
+document.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+$('pwform').addEventListener('submit', (e) => { e.preventDefault(); password = $('pw').value; say('Opening…'); openDoc(); });
+}
+</script>
+</body>
+</html>
