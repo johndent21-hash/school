@@ -1,6 +1,6 @@
 # Textbook chapter splitter
 
-A web page that splits a whole-textbook PDF into one PDF per chapter. It runs entirely in the browser, so the textbook is never uploaded anywhere.
+A web page with two modes, chosen with the Split / Merge toggle in the header. **Split** turns a whole-textbook PDF into one PDF per chapter. **Merge** joins several PDFs into one. It runs entirely in the browser, so files are never uploaded anywhere. Open the page at `#merge` to start in merge mode.
 
 The live copy is a Claude artifact: https://claude.ai/artifact/HSBsjvuLaLi9HNqTNg7iuh (private to its owner until shared). The source is in `app/`.
 
@@ -10,11 +10,21 @@ The live copy is a Claude artifact: https://claude.ai/artifact/HSBsjvuLaLi9HNqTN
 2. **Finding chapters**, in this order:
    - **Bookmarks.** Top-level bookmarks become rows. Rows with a chapter number are ticked; cover, contents, answers and index rows are left unticked.
    - **Running headings.** It looks for "Chapter N …" in the top or bottom 13% of each page, or in large type. A chapter starts where its number first appears, as long as that number is higher than the current chapter's and shows up on at least two pages within the next eight. The start then moves back up to three pages to the page with the largest type, which is the chapter opener. "Chapter 1 review" style headings are ignored, and so are pages that mention three or more chapter numbers (contents and answers pages). "Answers", "Glossary" and "Index" headings after the last chapter become separate unticked rows.
+   - **Chapter title pages.** Pages whose largest type is well above the book's usual largest type. This is used automatically when no running headings are found.
    - **Manual.** Page through the book in the preview and press "Start a new file here" at each chapter.
 3. **Splitting.** qpdf 12.2 compiled to WebAssembly (`app/lib/qpdf.wasm`) runs in a Web Worker:
    `qpdf --empty --copy-encryption=in.pdf --pages in.pdf START-END -- out.pdf`
    Every chapter keeps the original file's encryption and permissions. A publisher-locked textbook gives locked chapters, and an unlocked one gives unlocked chapters. Printed page numbers (page labels) are kept too. Bookmarks inside a chapter are not carried over.
-4. **Saving.** One ticked row saves as a PDF; several save as a zip containing a folder named "<textbook> chapters". File names follow `Prefix_ChNN_Title.pdf`, e.g. `Yr7_Ch07_Decimals.pdf`.
+4. **Clear** returns to the empty drop zone. If you have made edits, it asks for a second click first. The file-name prefix is kept.
+5. **Saving.** One ticked row saves as a PDF; several save as a zip containing a folder named "<textbook> chapters". File names follow `Prefix_ChNN_Title.pdf`, e.g. `Yr7_Ch07_Decimals.pdf`.
+
+## Merge mode
+
+- Add PDFs by dropping them or choosing several at once. Put them in order with ▲ ▼ or Sort A–Z (numeric-aware, so "2 …" comes before "10 …"), name the result, and download one PDF. Clear works as in split mode.
+- Command: `qpdf --empty [--encrypt …] --pages a.pdf 1-z b.pdf 1-z … -- out.pdf`. Printed page numbers from each file are kept.
+- If any input is locked, the merged file is locked with AES-256. It gets the strictest permissions of all the locked inputs, under a random owner password that is never shown. Unlocked inputs produce an unlocked result.
+- PDFs that need a password to open are skipped, and the page says so.
+- Tested: NCM Ch 1 (unlocked) + Ch 12 (locked) gave 90 pages in the chosen order, locked with no print, copy or edit, and printed page numbers 2–37 then 496–549. Two unlocked files gave an unlocked result.
 
 ## Tested
 

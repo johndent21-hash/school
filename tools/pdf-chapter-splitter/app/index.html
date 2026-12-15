@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Textbook chapter splitter</title>
-<meta name="claude:search" content="A tool that splits a textbook PDF into one PDF per chapter, entirely in the browser. Drop in a PDF; it finds chapters from bookmarks or from running headings such as 'Chapter 7 | Decimals', shows each chapter's first page, lets you adjust names and start pages, then downloads every chapter as a zip. Locked PDFs keep their original lock. Similar to a PDF splitter or page-range extractor.">
+<meta name="claude:search" content="A tool that splits a textbook PDF into one PDF per chapter, or merges several PDFs into one, entirely in the browser. Drop in a PDF; it finds chapters from bookmarks or from running headings such as 'Chapter 7 | Decimals', shows each chapter's first page, lets you adjust names and start pages, then downloads every chapter as a zip. Locked PDFs keep their original lock. Similar to a PDF splitter or page-range extractor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
@@ -71,6 +71,19 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
 .dlg .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .dlg canvas{width:100%;height:auto;max-height:70vh;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line)}
 .dlg .btns{display:flex;flex-wrap:wrap;gap:8px}
+.modes{display:inline-flex;justify-self:start;border:2px solid #111;border-radius:10px;overflow:hidden;margin-top:6px}
+.modes button{border:0;border-radius:0;min-width:140px;color:#111;background:transparent}
+.modes button[aria-pressed=true]{background:#111;color:#fff}
+.modes button:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.stack{display:grid;gap:22px}
+.mdrop{min-height:min(44vh,360px)}
+.mrow{display:grid;grid-template-columns:36px 64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
+.mrow canvas{width:64px;height:auto;display:block;border:1px solid var(--line);border-radius:4px;background:var(--soft)}
+.ord{font:800 26px/1 "Sofia Sans Condensed","Arial Narrow",sans-serif;text-align:center}
+.mfn{font-weight:600;overflow-wrap:anywhere}
+#mstatus{min-height:1.5em;color:var(--mute);margin:0}
+#mstatus.err{color:var(--warn);font-weight:600}
+@media(max-width:640px){.foot .grow{flex-basis:100%}.foot button{flex:1 1 0;padding-inline:8px}.modes{justify-self:stretch}.modes button{min-width:0;flex:1 1 0}.mrow{grid-template-columns:28px 52px minmax(0,1fr)}.mrow canvas{width:52px}.mrow .acts{grid-column:2/-1}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -78,17 +91,22 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
 <body>
 <header><div class="wrap">
   <h1>Textbook chapter splitter</h1>
-  <p>Turn a whole-textbook PDF into one PDF per chapter. Everything happens in this browser tab, so the file never leaves your computer.</p>
+  <p>Split a whole-textbook PDF into one PDF per chapter, or merge several PDFs into one. Everything happens in this browser tab, so your files never leave your computer.</p>
+  <div class="modes" role="group" aria-label="What do you want to do?">
+    <button type="button" id="modeSplit" aria-pressed="true">Split a PDF</button>
+    <button type="button" id="modeMerge" aria-pressed="false">Merge PDFs</button>
+  </div>
 </div></header>
 
 <main><div class="wrap">
+<div id="splitUI" class="stack">
   <section id="start">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a PDF">
       <div>
         <strong>Drop a textbook PDF here, or click to choose one</strong>
         <span>Big files are fine: a 20 MB textbook is usually read in well under a minute.</span>
         <ul>
-          <li>Chapters are found from the PDF's bookmarks, or from headings such as "Chapter 7 | Decimals".</li>
+          <li>Chapters are found from the PDF's bookmarks, from headings such as "Chapter 7 | Decimals", or from chapter title pages in large type.</li>
           <li>Check each chapter's first page, fix names or start pages, then download them all as a zip.</li>
           <li>If the publisher locked the PDF, each chapter keeps exactly the same lock.</li>
         </ul>
@@ -129,13 +147,52 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
     <p class="hint">Each row starts a new file, which runs until the next row starts. Untick rows you don't want (contents, answers, index). Click a thumbnail to page through the book and move a start page.</p>
     <div class="rows" id="rows" style="margin-top:12px"></div>
   </section>
-</div></main>
 
-<div class="foot" id="foot" hidden><div class="wrap">
-  <div class="grow"><span id="footmsg"></span><div class="progress" id="splitprog" hidden><i id="splitbar"></i></div></div>
-  <button type="button" id="other">Another PDF</button>
-  <button type="button" class="go" id="all">Download chapters (.zip)</button>
-</div></div>
+  <div class="foot" id="foot" hidden><div class="wrap">
+    <div class="grow"><span id="footmsg"></span><div class="progress" id="splitprog" hidden><i id="splitbar"></i></div></div>
+    <button type="button" id="clear">Clear</button>
+    <button type="button" class="go" id="all">Download chapters (.zip)</button>
+  </div></div>
+</div>
+
+<div id="mergeUI" class="stack" hidden>
+  <div class="drop mdrop" id="mdrop" tabindex="0" role="button" aria-label="Choose PDFs to merge">
+    <div>
+      <strong>Drop PDFs here, or click to choose several</strong>
+      <span>They are joined in the order listed. Change the order with the arrows or Sort A–Z.</span>
+      <ul>
+        <li>Printed page numbers in each file are kept.</li>
+        <li>If any file is locked by its publisher, the merged PDF keeps the strictest of their restrictions.</li>
+      </ul>
+    </div>
+    <svg viewBox="0 0 260 170" aria-hidden="true">
+      <g><rect x="18" y="8" width="58" height="44" rx="5" fill="#ff4a1c"/><rect x="32" y="62" width="58" height="44" rx="5" fill="#ff4a1c"/><rect x="46" y="116" width="58" height="44" rx="5" fill="#ff4a1c"/></g>
+      <g font-family="sans-serif" font-weight="700" font-size="15" fill="#111"><text x="28" y="35">PDF 1</text><text x="42" y="89">PDF 2</text><text x="56" y="143">PDF 3</text></g>
+      <path d="M116 85h34m-10-10 10 10-10 10" stroke="#ff4a1c" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="162" y="22" width="92" height="126" rx="6" fill="#111"/>
+      <rect x="170" y="30" width="76" height="110" rx="3" fill="#fff"/>
+      <g fill="#111"><rect x="180" y="44" width="50" height="7"/><rect x="180" y="60" width="56" height="3"/><rect x="180" y="68" width="48" height="3"/><rect x="180" y="76" width="54" height="3"/><rect x="180" y="96" width="40" height="7"/><rect x="180" y="112" width="56" height="3"/><rect x="180" y="120" width="44" height="3"/></g>
+    </svg>
+  </div>
+  <input type="file" id="mfile" accept="application/pdf,.pdf" multiple hidden>
+  <p id="mstatus" role="status" aria-live="polite"></p>
+  <section id="medit" hidden>
+    <div class="bar" style="margin-bottom:14px">
+      <div><label for="mname">Merged file name</label><input id="mname" value="Merged" maxlength="100"></div>
+      <div><label>&nbsp;</label><button type="button" id="madd">Add more PDFs</button></div>
+      <div><label>&nbsp;</label><button type="button" id="msort">Sort A–Z</button></div>
+    </div>
+    <p class="hint" id="mlock" hidden></p>
+    <div class="rows" id="mrows" style="margin-top:12px"></div>
+  </section>
+
+  <div class="foot" id="mfoot" hidden><div class="wrap">
+    <div class="grow"><span id="mfootmsg"></span><div class="progress" id="mprog" hidden><i id="mbar"></i></div></div>
+    <button type="button" id="mclear">Clear</button>
+    <button type="button" class="go" id="mgo">Download merged PDF</button>
+  </div></div>
+</div>
+</div></main>
 
 <dialog id="dlg"><div class="dlg">
   <div class="top"><b id="dlgtitle"></b><button type="button" id="dlgclose">Close</button></div>
@@ -166,6 +223,9 @@ getDl();
 try { $('prefix').value = localStorage.getItem('splitter.prefix') || ''; } catch {}
 
 // ---------- loading ----------
+// pdf.js 6 closes a document through its loading task (the document itself has no destroy()).
+function closeDoc(d) { try { d?.loadingTask?.destroy().catch(() => {}); } catch {} }
+
 async function loadPdfjs() {
   if (pdfjs) return pdfjs;
   pdfjs = await import('./lib/pdf.min.mjs');
@@ -180,7 +240,7 @@ function startWorker() {
   worker = new Worker(new URL('lib/split-worker.js', location.href));
   worker.onmessage = ({ data }) => {
     if (data.type === 'loaded') { pending.get('load')?.resolve(data); pending.delete('load'); }
-    else if (data.type === 'split') { const p = pending.get(data.id); pending.delete(data.id); data.ok ? p?.resolve(data) : p?.reject(new Error(data.error)); }
+    else if (data.type === 'done') { const p = pending.get(data.id); pending.delete(data.id); data.ok ? p?.resolve(data) : p?.reject(new Error(data.error)); }
     else if (data.type === 'load' && !data.ok) { pending.get('load')?.reject(new Error(data.error)); pending.delete('load'); }
   };
   worker.onerror = (e) => { for (const p of pending.values()) p.reject(new Error(e.message || 'worker error')); pending.clear(); };
@@ -197,21 +257,27 @@ function splitRange(range) {
 async function openFile(file) {
   if (!file) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('That file is not a PDF.', true); return; }
-  scanToken++;
+  const token = ++scanToken;
   fileName = file.name; password = ''; rows = []; history = []; found = {}; lockInfo = null; thumbs.clear();
   $('rows').textContent = ''; $('edit').hidden = true; $('foot').hidden = true; $('work').hidden = true;
   say(`Opening ${file.name} (${mb(file.size)})…`);
-  bytes = new Uint8Array(await file.arrayBuffer());
+  const data = new Uint8Array(await file.arrayBuffer());
+  if (token !== scanToken) return;
+  bytes = data;
   await openDoc();
 }
 
 async function openDoc() {
+  const token = scanToken;
   try {
     await loadPdfjs();
-    if (doc) { try { await doc.destroy(); } catch {} }
-    doc = await pdfjs.getDocument({ data: bytes.slice(), password: password || undefined, isEvalSupported: false,
+    if (doc) { closeDoc(doc); doc = null; }
+    const d = await pdfjs.getDocument({ data: bytes.slice(), password: password || undefined, isEvalSupported: false,
       wasmUrl: new URL('lib/pdfjs-wasm/', location.href).href }).promise;
+    if (token !== scanToken) { closeDoc(d); return; }
+    doc = d;
   } catch (e) {
+    if (token !== scanToken) return;
     if (e?.name === 'PasswordException') {
       $('pwbox').hidden = false; $('pw').value = ''; $('pw').focus();
       say(e.code === 2 ? 'That password did not work. Try again.' : 'This PDF is password-protected.', e.code === 2);
@@ -334,16 +400,48 @@ async function readPage(p) {
   return rec;
 }
 
-async function fromText() {
+async function scanPages() {
+  if (found.recs) return found.recs;
   const token = scanToken;
   const recs = [];
   $('scan').hidden = false;
   for (let p = 1; p <= numPages; p++) {
     if (token !== scanToken) return null;
     try { recs.push(await readPage(p)); } catch { recs.push({ maxSize: 0, mentions: new Map(), back: null, bigText: '' }); }
+    if (token !== scanToken) return null;
     if (p % 5 === 0 || p === numPages) { $('scanbar').style.width = (100 * p / numPages).toFixed(1) + '%'; say(`Reading headings: page ${p} of ${numPages}…`); }
   }
   $('scan').hidden = true;
+  return (found.recs = recs);
+}
+
+// Chapter title pages: pages whose largest type is well above the book's usual largest type.
+function fromOpeners(recs) {
+  const sizes = recs.map((r) => r.maxSize).filter((s) => s > 0).sort((a, b) => a - b);
+  if (sizes.length < 10) return null;
+  const med = sizes[sizes.length >> 1];
+  const cap = Math.max(12, Math.round(numPages / 12));
+  let picks = null;
+  for (const f of [1.4, 1.7, 2, 2.5, 3]) {
+    const c = [];
+    recs.forEach((r, i) => { if (r.maxSize >= f * med && (!c.length || i - c[c.length - 1] >= 4)) c.push(i); });
+    if (c.length < 2) break;
+    if (c.length <= cap) { picks = c; break; }
+  }
+  if (!picks) return null;
+  const out = picks.map((i) => {
+    const r = recs[i];
+    const big = [...r.mentions].find(([, m]) => m.big && !m.weak);
+    const m2 = CH_RE.exec(r.bigText);
+    const n = big ? String(big[0]) : m2 ? m2[1] : '';
+    const title = (big && big[1].title) || (m2 && cleanTitle(m2[2])) || cleanTitle(r.bigText) || `Pages from ${i + 1}`;
+    return { n, title, start: i + 1, on: !r.back };
+  });
+  if (out[0].start > 1) out.unshift({ n: '', title: 'Front matter', start: 1, on: false });
+  return out;
+}
+
+function fromText(recs) {
   // Chapters: a chapter number seen in a running head/footer (or a big heading) that is higher than the
   // current one and confirmed on at least two pages within the next eight.
   const chs = [];
@@ -397,22 +495,28 @@ async function chooseMethod(first) {
     sel.innerHTML = '';
     if (found.bookmarks) sel.add(new Option(`Bookmarks (${found.bookmarks.filter((r) => r.on).length} chapters)`, 'bookmarks'));
     sel.add(new Option('Headings in the text', 'text'));
+    sel.add(new Option('Chapter title pages (large type)', 'openers'));
     sel.add(new Option('Nothing: I will add splits myself', 'manual'));
-    sel.value = found.bookmarks ? 'bookmarks' : 'text';
+    const bmOn = found.bookmarks ? found.bookmarks.filter((r) => r.on).length : 0;
+    sel.value = bmOn >= 3 ? 'bookmarks' : 'text';
   }
-  const how = sel.value;
+  let how = sel.value;
   let list = null;
   if (how === 'bookmarks') list = found.bookmarks;
-  if (how === 'text') {
-    if (!('text' in found)) {
+  if (how === 'text' || how === 'openers') {
+    if (!(how in found)) {
       const token = scanToken;
       sel.disabled = true;
-      const res = await fromText();
+      const recs = await scanPages();
       sel.disabled = false;
       if (token !== scanToken) return;
-      found.text = res;
+      found[how] = recs ? (how === 'text' ? fromText(recs) : fromOpeners(recs)) : null;
     }
-    list = found.text;
+    list = found[how];
+    if (!list && first && how === 'text') {
+      if (!('openers' in found)) found.openers = found.recs ? fromOpeners(found.recs) : null;
+      if (found.openers) { how = 'openers'; sel.value = how; list = found.openers; }
+    }
   }
   $('edit').hidden = false;
   if (!list) {
@@ -422,7 +526,7 @@ async function chooseMethod(first) {
   } else {
     rows = list.map(mkRow);
     const on = rows.filter((r) => r.on).length;
-    say(`Found ${on} chapter${on === 1 ? '' : 's'}${how === 'bookmarks' ? ' from the bookmarks' : ' from the page headings'}. Check the first page of each one before downloading.`);
+    say(`Found ${on} chapter${on === 1 ? '' : 's'}${how === 'bookmarks' ? ' from the bookmarks' : how === 'text' ? ' from the page headings' : ' from chapter title pages'}. Check the first page of each one before downloading.`);
   }
   history = [];
   render();
@@ -500,6 +604,7 @@ function render() {
 function updateFoot(msg = true) {
   const on = rows.filter((r) => r.on);
   $('all').disabled = !on.length || busy || problems().size > 0;
+  $('clear').disabled = busy;
   $('all').textContent = on.length === 1 ? 'Download 1 file' : `Download ${on.length} files (.zip)`;
   if (!busy && msg) $('footmsg').textContent = on.length ? `${on.length} file${on.length === 1 ? '' : 's'} ticked` : 'Tick at least one row';
 }
@@ -547,7 +652,7 @@ $('rows').addEventListener('keydown', (e) => { if (e.target.tagName === 'CANVAS'
 $('undo').onclick = undo;
 function undo() { if (!history.length) return; rows = JSON.parse(history.pop()); $('undo').disabled = !history.length; render(); }
 document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !$('dlg').open && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); undo(); }
+  if (mode === 'split' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !$('dlg').open && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); undo(); }
 });
 $('add').onclick = () => {
   const last = rows[rows.length - 1];
@@ -565,9 +670,9 @@ const seeThumb = new IntersectionObserver((entries) => {
   for (const en of entries) if (en.isIntersecting) { seeThumb.unobserve(en.target); drawThumb(en.target, +en.target.dataset.page); }
 }, { rootMargin: '400px' });
 let renderChain = Promise.resolve();
-function renderPage(p, width) {
+function renderPage(p, width, d = doc) {
   const job = renderChain.then(async () => {
-    const page = await doc.getPage(p);
+    const page = await d.getPage(p);
     const vp1 = page.getViewport({ scale: 1 });
     const vp = page.getViewport({ scale: width / vp1.width });
     const c = document.createElement('canvas');
@@ -651,12 +756,12 @@ function makeZip(files) {
   return new Blob([...parts, ...central, e], { type: 'application/zip' });
 }
 
-async function save(name, blob) {
+async function save(name, blob, msgId = 'footmsg') {
   const p = getDl();
   if (p) {
     const dl = await p;
     if (!dl) throw new Error('Downloads are not available in this view. Open the tool from your own Claude account to save files.');
-    $('footmsg').textContent = `Confirm the download of ${name} (${mb(blob.size)})…`;
+    $(msgId).textContent = `Confirm the download of ${name} (${mb(blob.size)})…`;
     try { await dl.save({ filename: name, data: blob }); return true; }
     catch (e) { if (e?.code === 'declined') return false; throw new Error(e?.message || String(e)); }
   }
@@ -699,17 +804,208 @@ async function downloadRows(list) {
   }
 }
 $('all').onclick = () => downloadRows(rows.filter((r) => r.on));
-$('other').onclick = () => $('file').click();
+// ---------- clearing ----------
+// Back to the empty drop zone: forget the book, its rows and edits (the file-name prefix is kept).
+function clearAll() {
+  scanToken++;
+  if (worker) { worker.terminate(); worker = null; }
+  pending = new Map(); workerReady = null;
+  if (doc) { closeDoc(doc); doc = null; }
+  bytes = null; fileName = ''; labels = null; numPages = 0; password = '';
+  rows = []; history = []; found = {}; lockInfo = null; thumbs.clear();
+  if ($('dlg').open) $('dlg').close();
+  $('rows').textContent = ''; $('summary').textContent = ''; $('footmsg').textContent = '';
+  for (const id of ['edit', 'work', 'foot', 'scan', 'pwbox', 'splitprog']) $(id).hidden = true;
+  $('scanbar').style.width = '0%';
+  $('undo').disabled = true; $('method').disabled = false; $('method').innerHTML = '';
+  $('start').hidden = false;
+  say('');
+  $('drop').focus();
+}
+// A Clear that would throw away work asks for a second click within four seconds.
+function twoStep(btn, risky, action) {
+  let armed = null;
+  btn.onclick = () => {
+    if (risky() && !armed) {
+      btn.textContent = 'Click again to clear';
+      armed = setTimeout(() => { armed = null; btn.textContent = 'Clear'; }, 4000);
+      return;
+    }
+    clearTimeout(armed); armed = null; btn.textContent = 'Clear';
+    action();
+  };
+}
+twoStep($('clear'), () => history.length > 0, () => { if (!busy) clearAll(); });
 
 // ---------- choosing a file ----------
 const drop = $('drop');
 drop.onclick = () => $('file').click();
 drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; openFile(f); };
-for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
-for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop' || e.target === drop) drop.classList.remove('over'); });
-document.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+const zone = () => (mode === 'merge' ? $('mdrop') : drop);
+for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, (e) => { e.preventDefault(); zone().classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop' || e.target === zone()) zone().classList.remove('over'); });
+document.addEventListener('drop', (e) => {
+  const fs = e.dataTransfer?.files;
+  if (!fs?.length) return;
+  if (mode === 'merge') addMergeFiles(fs); else openFile(fs[0]);
+});
 $('pwform').addEventListener('submit', (e) => { e.preventDefault(); password = $('pw').value; say('Opening…'); openDoc(); });
+
+// ---------- modes ----------
+var mode = 'split';
+function setMode(m) {
+  mode = m === 'merge' ? 'merge' : 'split';
+  $('modeSplit').setAttribute('aria-pressed', String(mode === 'split'));
+  $('modeMerge').setAttribute('aria-pressed', String(mode === 'merge'));
+  $('splitUI').hidden = mode !== 'split';
+  $('mergeUI').hidden = mode !== 'merge';
+  if (location.hash.slice(1) !== mode) location.hash = mode;
+}
+$('modeSplit').onclick = () => setMode('split');
+$('modeMerge').onclick = () => setMode('merge');
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'split' || h === 'merge') setMode(h); });
+if (location.hash === '#merge') setMode('merge');
+
+// ---------- merging ----------
+let mfiles = [], mkey = 0, mworker = null, mpending = new Map(), mseq = 0, mbusy = false, mtoken = 0;
+const msay = (msg, err = false) => { $('mstatus').textContent = msg; $('mstatus').className = err ? 'err' : ''; };
+
+function mcall(msg, transfer = []) {
+  if (!mworker) {
+    mworker = new Worker(new URL('lib/split-worker.js', location.href));
+    mworker.onmessage = ({ data }) => { if (data.type !== 'done') return; const p = mpending.get(data.id); mpending.delete(data.id); data.ok ? p?.resolve(data) : p?.reject(new Error(data.error)); };
+    mworker.onerror = (e) => { for (const p of mpending.values()) p.reject(new Error(e.message || 'worker error')); mpending.clear(); };
+  }
+  const id = ++mseq;
+  return new Promise((resolve, reject) => { mpending.set(id, { resolve, reject }); mworker.postMessage({ ...msg, id }, transfer); });
+}
+
+async function addMergeFiles(list) {
+  const all = [...list], pdfs = all.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  const skipped = all.filter((f) => !pdfs.includes(f)).map((f) => `${f.name} (not a PDF)`);
+  const token = mtoken;
+  if (pdfs.length) await loadPdfjs();
+  for (const [k, f] of pdfs.entries()) {
+    msay(`Adding ${f.name} (${k + 1} of ${pdfs.length})…`);
+    const data = new Uint8Array(await f.arrayBuffer());
+    if (token !== mtoken) return;
+    let pages = 0, thumb = null;
+    try {
+      const d = await pdfjs.getDocument({ data: data.slice(), isEvalSupported: false, wasmUrl: new URL('lib/pdfjs-wasm/', location.href).href }).promise;
+      pages = d.numPages;
+      try { thumb = await renderPage(1, 128, d); } catch {}
+      closeDoc(d);
+    } catch (e) {
+      skipped.push(`${f.name} (${e?.name === 'PasswordException' ? 'needs a password to open' : 'could not be read'})`);
+      continue;
+    }
+    const key = ++mkey;
+    try {
+      const lock = await mcall({ type: 'add', key, bytes: data.buffer }, [data.buffer]);
+      if (token !== mtoken) return;
+      mfiles.push({ key, name: f.name, size: f.size, pages, thumb, encrypted: lock.encrypted, perms: lock.perms });
+    } catch (e) { skipped.push(`${f.name} (${e.message})`); continue; }
+    mrender();
+  }
+  if (skipped.length) msay('Not added: ' + skipped.join('; ') + '.', true);
+  else msay(mfiles.length ? 'Put the files in order, then download the merged PDF.' : '');
+  mrender();
+}
+
+const yn = (b) => (b ? 'y' : 'n');
+function strictest() { // the permissions every locked input allows
+  const locked = mfiles.filter((f) => f.encrypted);
+  if (!locked.length) return null;
+  const all = (k) => locked.every((f) => f.perms[k] === true);
+  return { print: all('print high resolution') && all('print low resolution') ? 'full' : all('print low resolution') ? 'low' : 'none',
+    extract: yn(all('extract for any purpose')), assemble: yn(all('modify document assembly')), form: yn(all('modify forms')),
+    annotate: yn(all('modify annotations')), other: yn(all('modify other')) };
+}
+
+function mrender() {
+  $('mrows').innerHTML = mfiles.map((f, i) => `<div class="mrow" data-key="${f.key}">
+    <b class="ord">${i + 1}</b>
+    <canvas width="128" height="170" aria-hidden="true"></canvas>
+    <div class="fields">
+      <div class="mfn">${esc(f.name)}</div>
+      <div class="line2">${f.pages} page${f.pages === 1 ? '' : 's'} · ${mb(f.size)}${f.encrypted ? ' · <span class="lock">Locked</span>' : ''}</div>
+    </div>
+    <div class="acts">
+      <button type="button" class="icon" data-act="up" aria-label="Move ${esc(f.name)} up" ${i === 0 ? 'disabled' : ''}>▲</button>
+      <button type="button" class="icon" data-act="down" aria-label="Move ${esc(f.name)} down" ${i === mfiles.length - 1 ? 'disabled' : ''}>▼</button>
+      <button type="button" class="icon" data-act="del" aria-label="Remove ${esc(f.name)}">✕</button>
+    </div></div>`).join('');
+  $('mrows').querySelectorAll('.mrow').forEach((el) => {
+    const f = mfiles.find((x) => x.key === +el.dataset.key), c = el.querySelector('canvas');
+    if (f?.thumb) { c.width = f.thumb.width; c.height = f.thumb.height; c.getContext('2d').drawImage(f.thumb, 0, 0); }
+  });
+  const n = mfiles.length;
+  $('mdrop').hidden = n > 0; $('medit').hidden = n === 0; $('mfoot').hidden = n === 0;
+  const lock = strictest();
+  $('mlock').hidden = !lock;
+  if (lock) {
+    const no = [];
+    if (lock.print !== 'full') no.push(lock.print === 'low' ? 'high-quality printing' : 'printing');
+    if (lock.extract === 'n') no.push('copying');
+    if (lock.other === 'n' || lock.assemble === 'n') no.push('editing');
+    $('mlock').textContent = `${mfiles.filter((f) => f.encrypted).length === 1 ? 'One file is' : 'Some files are'} locked by the publisher, so the merged PDF will be locked too${no.length ? ' (no ' + no.join(', ') + ')' : ''}.`;
+  }
+  $('mgo').disabled = n < 2 || mbusy;
+  $('mclear').disabled = mbusy;
+  if (!mbusy) $('mfootmsg').textContent = n < 2 ? 'Add at least two PDFs' : `${n} PDFs · ${mfiles.reduce((s, f) => s + f.pages, 0)} pages · ${mb(mfiles.reduce((s, f) => s + f.size, 0))}`;
+}
+
+$('mrows').addEventListener('click', (e) => {
+  const act = e.target.closest('button')?.dataset.act, el = e.target.closest('.mrow');
+  if (!act || !el || mbusy) return;
+  const i = mfiles.findIndex((x) => x.key === +el.dataset.key);
+  if (i < 0) return;
+  if (act === 'up' && i > 0) [mfiles[i - 1], mfiles[i]] = [mfiles[i], mfiles[i - 1]];
+  if (act === 'down' && i < mfiles.length - 1) [mfiles[i + 1], mfiles[i]] = [mfiles[i], mfiles[i + 1]];
+  if (act === 'del') { mworker?.postMessage({ type: 'drop', key: mfiles[i].key }); mfiles.splice(i, 1); }
+  mrender();
+  const again = $('mrows').querySelector(`.mrow[data-key="${el.dataset.key}"] [data-act="${act}"]:not(:disabled)`);
+  (again || $('mrows').querySelector('button:not(:disabled)') || $('madd')).focus();
+});
+$('msort').onclick = () => { mfiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })); mrender(); };
+$('mdrop').onclick = () => $('mfile').click();
+$('mdrop').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('mfile').click(); } };
+$('madd').onclick = () => $('mfile').click();
+$('mfile').onchange = () => { const fs = [...$('mfile').files]; $('mfile').value = ''; if (fs.length) addMergeFiles(fs); };
+
+function mClearAll() {
+  mtoken++;
+  if (mworker) { mworker.terminate(); mworker = null; }
+  mpending = new Map(); mfiles = [];
+  msay(''); mrender();
+  $('mdrop').focus();
+}
+twoStep($('mclear'), () => mfiles.length > 1, () => { if (!mbusy) mClearAll(); });
+
+$('mgo').onclick = async () => {
+  if (mbusy || mfiles.length < 2) return;
+  mbusy = true; mrender();
+  $('mprog').hidden = false; $('mbar').style.width = '35%';
+  $('mfootmsg').textContent = `Merging ${mfiles.length} PDFs…`;
+  try {
+    const lock = strictest();
+    if (lock) lock.owner = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const res = await mcall({ type: 'merge', keys: mfiles.map((f) => f.key), lock });
+    $('mbar').style.width = '100%';
+    const base = $('mname').value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Merged';
+    const blob = new Blob([res.bytes], { type: 'application/pdf' });
+    const ok = await save(base + '.pdf', blob, 'mfootmsg');
+    mbusy = false; mrender();
+    $('mfootmsg').textContent = ok ? `Saved ${base}.pdf (${mb(blob.size)}).` : 'Download cancelled.';
+  } catch (e) {
+    mbusy = false; mrender();
+    $('mfootmsg').textContent = 'Something went wrong: ' + e.message;
+    msay('Merging failed: ' + e.message, true);
+  } finally {
+    setTimeout(() => { if (!mbusy) $('mprog').hidden = true; }, 1500);
+  }
+};
 }
 </script>
 </body>
