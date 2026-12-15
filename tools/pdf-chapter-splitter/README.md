@@ -1,6 +1,6 @@
 # Textbook chapter splitter
 
-A web page with two modes, chosen with the Split / Merge toggle in the header. **Split** turns a whole-textbook PDF into one PDF per chapter. **Merge** joins several PDFs into one. It runs entirely in the browser, so files are never uploaded anywhere. Open the page at `#merge` to start in merge mode.
+A web page with three modes, chosen with the Split / Merge / Unlock toggle in the header. **Split** turns a whole-textbook PDF into one PDF per chapter. **Merge** joins several PDFs into one. **Unlock** makes unlocked copies of PDFs. It runs entirely in the browser, so files are never uploaded anywhere. Open the page at `#merge` or `#unlock` to start in that mode.
 
 The live copy is a Claude artifact: https://claude.ai/artifact/HSBsjvuLaLi9HNqTNg7iuh (private to its owner until shared). The source is in `app/`.
 
@@ -25,6 +25,14 @@ The live copy is a Claude artifact: https://claude.ai/artifact/HSBsjvuLaLi9HNqTN
 - If any input is locked, the merged file is locked with AES-256. It gets the strictest permissions of all the locked inputs, under a random owner password that is never shown. Unlocked inputs produce an unlocked result.
 - PDFs that need a password to open are skipped, and the page says so.
 - Tested: NCM Ch 1 (unlocked) + Ch 12 (locked) gave 90 pages in the chosen order, locked with no print, copy or edit, and printed page numbers 2–37 then 496–549. Two unlocked files gave an unlocked result.
+
+## Unlock mode
+
+- Add one or more PDFs. Each is checked with qpdf and shown as locked (with what it blocks), needing a password to open (with a password box), or not locked.
+- Command: `qpdf --decrypt [--password=PW] in.pdf out.pdf`. This removes print/copy/edit restrictions, and also the open password when the right one is typed. One file downloads as `Name_unlocked.pdf`; several download as `Unlocked PDFs.zip`. The originals are not changed.
+- A wrong password is reported on that row, and the other files are still unlocked.
+- The page reminds the user to unlock only PDFs they have the right to print, copy or edit, because a publisher's lock usually reflects its licence terms.
+- Tested: the NCM Ch 12 file (AES-256, no print/copy/edit) became an unlocked 54-page PDF. A 259-page file with an open password was unlocked with the right password and refused with a wrong one.
 
 ## Tested
 

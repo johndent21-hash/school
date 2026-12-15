@@ -5,6 +5,7 @@
 // Merge: each file is written to /m<key>.pdf; the merged file is
 //   qpdf --empty [--encrypt ... --] --pages /m1.pdf 1-z /m2.pdf 1-z ... -- /out.pdf
 // and, if any input is locked, it is locked with the strictest permissions of the inputs.
+// Unlock: qpdf --decrypt [--password=PW] /m<key>.pdf /out.pdf writes an unencrypted copy.
 
 // This qpdf build binds console.log/console.error when the module is created,
 // so route them into a buffer first to capture qpdf's messages.
@@ -78,11 +79,18 @@ self.onmessage = async ({ data: m }) => {
       files.set(path, new Uint8Array(m.bytes));
       await ready();
       mod.FS.writeFile(path, files.get(path));
-      self.postMessage({ type: 'done', id: m.id, ok: true, ...lockOf(path) });
+      const np = run(['--show-npages', path]);
+      const needsPw = np.code !== 0 && np.out.some((l) => /invalid password/i.test(l));
+      const pages = np.code === 0 ? parseInt(np.out[0], 10) || 0 : 0;
+      const lock = needsPw ? { encrypted: true, perms: {} } : lockOf(path);
+      self.postMessage({ type: 'done', id: m.id, ok: true, ...lock, needsPw, pages });
     } else if (m.type === 'drop') {
       const path = '/m' + m.key + '.pdf';
       files.delete(path);
       try { mod && mod.FS.unlink(path); } catch {}
+    } else if (m.type === 'unlock') {
+      await ready();
+      output(m.id, run(['--decrypt', ...(m.password ? ['--password=' + m.password] : []), '/m' + m.key + '.pdf', '/out.pdf']));
     } else if (m.type === 'merge') {
       await ready();
       const enc = m.lock ? ['--encrypt', '--user-password=', '--owner-password=' + m.lock.owner, '--bits=256',

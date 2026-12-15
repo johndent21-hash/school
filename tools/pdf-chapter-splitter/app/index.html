@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Textbook chapter splitter</title>
-<meta name="claude:search" content="A tool that splits a textbook PDF into one PDF per chapter, or merges several PDFs into one, entirely in the browser. Drop in a PDF; it finds chapters from bookmarks or from running headings such as 'Chapter 7 | Decimals', shows each chapter's first page, lets you adjust names and start pages, then downloads every chapter as a zip. Locked PDFs keep their original lock. Similar to a PDF splitter or page-range extractor.">
+<meta name="claude:search" content="A tool that splits a textbook PDF into one PDF per chapter, merges several PDFs into one, or unlocks PDFs, entirely in the browser. Drop in a PDF; it finds chapters from bookmarks or from running headings such as 'Chapter 7 | Decimals', shows each chapter's first page, lets you adjust names and start pages, then downloads every chapter as a zip. Splitting and merging keep a locked PDF's lock; an unlock mode removes print, copy and edit restrictions. Similar to a PDF splitter or page-range extractor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
@@ -83,7 +83,15 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
 .mfn{font-weight:600;overflow-wrap:anywhere}
 #mstatus{min-height:1.5em;color:var(--mute);margin:0}
 #mstatus.err{color:var(--warn);font-weight:600}
-@media(max-width:640px){.foot .grow{flex-basis:100%}.foot button{flex:1 1 0;padding-inline:8px}.modes{justify-self:stretch}.modes button{min-width:0;flex:1 1 0}.mrow{grid-template-columns:28px 52px minmax(0,1fr)}.mrow canvas{width:52px}.mrow .acts{grid-column:2/-1}}
+@media(max-width:640px){.foot .grow{flex-basis:100%}.foot button{flex:1 1 0;padding-inline:8px}.modes{justify-self:stretch}.modes button{min-width:0;flex:1 1 0}.modes .long{display:none}.urow .acts{grid-column:auto}.mrow{grid-template-columns:28px 52px minmax(0,1fr)}.mrow canvas{width:52px}.mrow .acts{grid-column:2/-1}}
+.urow{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
+.urow input{max-width:300px;width:100%;margin-top:6px}
+.pad{display:grid;place-items:center}
+.pad.shut{color:var(--warn)}.pad.open{color:var(--ok)}.pad.none{color:var(--mute)}
+.okay{color:var(--ok);font-weight:600}
+.note{color:var(--ink);font-weight:500}
+#ustatus{min-height:1.5em;color:var(--mute);margin:0}
+#ustatus.err{color:var(--warn);font-weight:600}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -91,10 +99,11 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
 <body>
 <header><div class="wrap">
   <h1>Textbook chapter splitter</h1>
-  <p>Split a whole-textbook PDF into one PDF per chapter, or merge several PDFs into one. Everything happens in this browser tab, so your files never leave your computer.</p>
+  <p>Split a whole-textbook PDF into one PDF per chapter, merge several PDFs into one, or unlock PDFs. Everything happens in this browser tab, so your files never leave your computer.</p>
   <div class="modes" role="group" aria-label="What do you want to do?">
-    <button type="button" id="modeSplit" aria-pressed="true">Split a PDF</button>
-    <button type="button" id="modeMerge" aria-pressed="false">Merge PDFs</button>
+    <button type="button" id="modeSplit" aria-pressed="true">Split<span class="long"> a PDF</span></button>
+    <button type="button" id="modeMerge" aria-pressed="false">Merge<span class="long"> PDFs</span></button>
+    <button type="button" id="modeUnlock" aria-pressed="false">Unlock<span class="long"> PDFs</span></button>
   </div>
 </div></header>
 
@@ -190,6 +199,40 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
     <div class="grow"><span id="mfootmsg"></span><div class="progress" id="mprog" hidden><i id="mbar"></i></div></div>
     <button type="button" id="mclear">Clear</button>
     <button type="button" class="go" id="mgo">Download merged PDF</button>
+  </div></div>
+</div>
+<div id="unlockUI" class="stack" hidden>
+  <div class="drop mdrop" id="udrop" tabindex="0" role="button" aria-label="Choose PDFs to unlock">
+    <div>
+      <strong>Drop locked PDFs here, or click to choose several</strong>
+      <span>Each one gets an unlocked copy with no print, copy or edit restrictions. If a PDF needs a password to open, type it in and the password is removed too.</span>
+      <ul>
+        <li class="note">Only unlock PDFs you have the right to print, copy or edit. A publisher's lock usually reflects its licence terms, and unlocking the file doesn't change what the licence allows.</li>
+        <li>Your original files are not changed.</li>
+      </ul>
+    </div>
+    <svg viewBox="0 0 260 170" aria-hidden="true">
+      <rect x="8" y="22" width="92" height="126" rx="6" fill="#111"/><rect x="16" y="30" width="76" height="110" rx="3" fill="#fff"/>
+      <path d="M42 88V76a12 12 0 0 1 24 0v12" fill="none" stroke="#111" stroke-width="6"/><rect x="34" y="86" width="40" height="30" rx="4" fill="#111"/>
+      <path d="M108 85h34m-10-10 10 10-10 10" stroke="#ff4a1c" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="160" y="22" width="92" height="126" rx="6" fill="#111"/><rect x="168" y="30" width="76" height="110" rx="3" fill="#fff"/>
+      <path d="M194 88V72a12 12 0 0 1 23-5" fill="none" stroke="#ff4a1c" stroke-width="6" stroke-linecap="round"/><rect x="186" y="86" width="40" height="30" rx="4" fill="#ff4a1c"/>
+    </svg>
+  </div>
+  <input type="file" id="ufile" accept="application/pdf,.pdf" multiple hidden>
+  <p id="ustatus" role="status" aria-live="polite"></p>
+  <section id="uedit" hidden>
+    <div class="bar" style="margin-bottom:14px">
+      <div><button type="button" id="uadd">Add more PDFs</button></div>
+    </div>
+    <p class="hint note">Only unlock PDFs you have the right to print, copy or edit. Unlocking doesn't change what a publisher's licence allows.</p>
+    <div class="rows" id="urows" style="margin-top:12px"></div>
+  </section>
+
+  <div class="foot" id="ufoot" hidden><div class="wrap">
+    <div class="grow"><span id="ufootmsg"></span><div class="progress" id="uprog" hidden><i id="ubar"></i></div></div>
+    <button type="button" id="uclear">Clear</button>
+    <button type="button" class="go" id="ugo">Download unlocked PDFs</button>
   </div></div>
 </div>
 </div></main>
@@ -842,30 +885,27 @@ const drop = $('drop');
 drop.onclick = () => $('file').click();
 drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; openFile(f); };
-const zone = () => (mode === 'merge' ? $('mdrop') : drop);
+const zone = () => (mode === 'merge' ? $('mdrop') : mode === 'unlock' ? $('udrop') : drop);
 for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, (e) => { e.preventDefault(); zone().classList.add('over'); });
 for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop' || e.target === zone()) zone().classList.remove('over'); });
 document.addEventListener('drop', (e) => {
   const fs = e.dataTransfer?.files;
   if (!fs?.length) return;
-  if (mode === 'merge') addMergeFiles(fs); else openFile(fs[0]);
+  if (mode === 'merge') addMergeFiles(fs); else if (mode === 'unlock') addUnlockFiles(fs); else openFile(fs[0]);
 });
 $('pwform').addEventListener('submit', (e) => { e.preventDefault(); password = $('pw').value; say('Opening…'); openDoc(); });
 
 // ---------- modes ----------
 var mode = 'split';
+const MODES = { split: ['modeSplit', 'splitUI'], merge: ['modeMerge', 'mergeUI'], unlock: ['modeUnlock', 'unlockUI'] };
 function setMode(m) {
-  mode = m === 'merge' ? 'merge' : 'split';
-  $('modeSplit').setAttribute('aria-pressed', String(mode === 'split'));
-  $('modeMerge').setAttribute('aria-pressed', String(mode === 'merge'));
-  $('splitUI').hidden = mode !== 'split';
-  $('mergeUI').hidden = mode !== 'merge';
+  mode = m in MODES ? m : 'split';
+  for (const [k, [btn, ui]] of Object.entries(MODES)) { $(btn).setAttribute('aria-pressed', String(k === mode)); $(ui).hidden = k !== mode; }
   if (location.hash.slice(1) !== mode) location.hash = mode;
 }
-$('modeSplit').onclick = () => setMode('split');
-$('modeMerge').onclick = () => setMode('merge');
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'split' || h === 'merge') setMode(h); });
-if (location.hash === '#merge') setMode('merge');
+for (const [k, [btn]] of Object.entries(MODES)) $(btn).onclick = () => setMode(k);
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h in MODES) setMode(h); });
+if (location.hash.slice(1) in MODES && location.hash !== '#split') setMode(location.hash.slice(1));
 
 // ---------- merging ----------
 let mfiles = [], mkey = 0, mworker = null, mpending = new Map(), mseq = 0, mbusy = false, mtoken = 0;
@@ -1005,6 +1045,146 @@ $('mgo').onclick = async () => {
   } finally {
     setTimeout(() => { if (!mbusy) $('mprog').hidden = true; }, 1500);
   }
+};
+
+// ---------- unlocking ----------
+// Each mode that needs qpdf has its own worker; this makes a caller for one.
+function makeCaller() {
+  let w = null, pend = new Map(), seq = 0;
+  const call = (msg, transfer = []) => {
+    if (!w) {
+      w = new Worker(new URL('lib/split-worker.js', location.href));
+      w.onmessage = ({ data }) => { if (data.type !== 'done') return; const p = pend.get(data.id); pend.delete(data.id); data.ok ? p?.resolve(data) : p?.reject(new Error(data.error)); };
+      w.onerror = (e) => { for (const p of pend.values()) p.reject(new Error(e.message || 'worker error')); pend.clear(); };
+    }
+    const id = ++seq;
+    return new Promise((resolve, reject) => { pend.set(id, { resolve, reject }); w.postMessage({ ...msg, id }, transfer); });
+  };
+  call.post = (msg) => w?.postMessage(msg);
+  call.reset = () => { if (w) w.terminate(); w = null; pend = new Map(); };
+  return call;
+}
+const ucall = makeCaller();
+let ufiles = [], ukey = 0, ubusy = false, utoken = 0;
+const usay = (msg, err = false) => { $('ustatus').textContent = msg; $('ustatus').className = err ? 'err' : ''; };
+const PADLOCK = (open) => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="${open ? 'M7.5 11V7a4.5 4.5 0 0 1 8.7-1.6' : 'M7.5 11V7a4.5 4.5 0 0 1 9 0v4'}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor"/></svg>`;
+const canUnlock = (f) => f.encrypted && (!f.needsPw || f.pw);
+
+async function addUnlockFiles(list) {
+  const all = [...list], pdfs = all.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  const skipped = all.filter((f) => !pdfs.includes(f)).map((f) => `${f.name} (not a PDF)`);
+  const token = utoken;
+  for (const [k, f] of pdfs.entries()) {
+    usay(`Checking ${f.name} (${k + 1} of ${pdfs.length})…`);
+    const data = new Uint8Array(await f.arrayBuffer());
+    if (token !== utoken) return;
+    const key = ++ukey;
+    try {
+      const info = await ucall({ type: 'add', key, bytes: data.buffer }, [data.buffer]);
+      if (token !== utoken) return;
+      if (!info.needsPw && !info.pages) { skipped.push(`${f.name} (could not be read)`); ucall.post({ type: 'drop', key }); continue; }
+      ufiles.push({ key, name: f.name, size: f.size, pages: info.pages, encrypted: info.encrypted, needsPw: info.needsPw, perms: info.perms, pw: '', note: '' });
+    } catch (e) { skipped.push(`${f.name} (${e.message})`); continue; }
+    urender();
+  }
+  if (skipped.length) usay('Not added: ' + skipped.join('; ') + '.', true);
+  else if (!ufiles.length) usay('');
+  else if (ufiles.some((f) => f.needsPw && !f.pw)) usay('Type the password for each PDF that needs one, then download.');
+  else usay(ufiles.some((f) => f.encrypted) ? 'Ready to unlock.' : 'None of these PDFs is locked.');
+  urender();
+}
+
+function lockLine(f) {
+  if (f.note) return f.note;
+  if (!f.encrypted) return 'Not locked, so there is nothing to remove';
+  if (f.needsPw) return 'Needs a password to open';
+  const no = [];
+  if (f.perms['print high resolution'] === false) no.push('printing');
+  if (f.perms['extract for any purpose'] === false) no.push('copying');
+  if (f.perms['modify anything'] === false) no.push('editing');
+  return no.length ? `<span class="lock">Locked: no ${no.join(', ')}</span>` : 'Encrypted, with no restrictions';
+}
+
+function urender() {
+  $('urows').innerHTML = ufiles.map((f) => `<div class="urow" data-key="${f.key}">
+    <span class="pad ${f.done ? 'open' : f.encrypted ? 'shut' : 'none'}">${PADLOCK(f.done || !f.encrypted)}</span>
+    <div class="fields">
+      <div class="mfn">${esc(f.name)}</div>
+      <div class="line2">${f.pages ? `${f.pages} page${f.pages === 1 ? '' : 's'} · ` : ''}${mb(f.size)} · ${lockLine(f)}</div>
+      ${f.needsPw ? `<input type="password" data-k="pw" value="${esc(f.pw)}" placeholder="Password to open it" autocomplete="off" aria-label="Password for ${esc(f.name)}">` : ''}
+    </div>
+    <div class="acts"><button type="button" class="icon" data-act="del" aria-label="Remove ${esc(f.name)}" ${ubusy ? 'disabled' : ''}>✕</button></div>
+  </div>`).join('');
+  const n = ufiles.length;
+  $('udrop').hidden = n > 0; $('uedit').hidden = n === 0; $('ufoot').hidden = n === 0;
+  ufoot();
+}
+function ufoot() {
+  const ready = ufiles.filter(canUnlock).length, waiting = ufiles.filter((f) => f.needsPw && !f.pw).length;
+  $('ugo').disabled = !ready || ubusy;
+  $('ugo').textContent = ready === 1 ? 'Download unlocked PDF' : `Download ${ready || ''} unlocked PDFs`.replace('  ', ' ');
+  $('uclear').disabled = ubusy;
+  if (!ubusy) $('ufootmsg').textContent = !ufiles.some((f) => f.encrypted) ? 'Nothing to unlock' : waiting ? `${waiting} still need${waiting === 1 ? 's' : ''} a password` : `${ready} PDF${ready === 1 ? '' : 's'} ready`;
+}
+
+$('urows').addEventListener('input', (e) => {
+  if (e.target.dataset.k !== 'pw') return;
+  const f = ufiles.find((x) => x.key === +e.target.closest('.urow').dataset.key);
+  if (f) { f.pw = e.target.value; f.note = ''; ufoot(); }
+});
+$('urows').addEventListener('click', (e) => {
+  if (e.target.closest('button')?.dataset.act !== 'del' || ubusy) return;
+  const i = ufiles.findIndex((x) => x.key === +e.target.closest('.urow').dataset.key);
+  if (i < 0) return;
+  ucall.post({ type: 'drop', key: ufiles[i].key });
+  ufiles.splice(i, 1);
+  urender();
+  ($('urows').querySelector('button') || $('uadd')).focus();
+});
+$('udrop').onclick = () => $('ufile').click();
+$('udrop').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('ufile').click(); } };
+$('uadd').onclick = () => $('ufile').click();
+$('ufile').onchange = () => { const fs = [...$('ufile').files]; $('ufile').value = ''; if (fs.length) addUnlockFiles(fs); };
+twoStep($('uclear'), () => ufiles.length > 1, () => {
+  if (ubusy) return;
+  utoken++; ucall.reset(); ufiles = []; usay(''); urender(); $('udrop').focus();
+});
+
+$('ugo').onclick = async () => {
+  const todo = ufiles.filter(canUnlock);
+  if (ubusy || !todo.length) return;
+  ubusy = true; urender();
+  $('uprog').hidden = false; $('ubar').style.width = '0%';
+  const out = [], names = new Set(), failed = [];
+  for (const [k, f] of todo.entries()) {
+    $('ufootmsg').textContent = `Unlocking ${f.name} (${k + 1} of ${todo.length})…`;
+    try {
+      const r = await ucall({ type: 'unlock', key: f.key, password: f.needsPw ? f.pw : '' });
+      let name = f.name.replace(/\.pdf$/i, '') + '_unlocked.pdf';
+      for (let c = 2; names.has(name.toLowerCase()); c++) name = f.name.replace(/\.pdf$/i, '') + `_unlocked_${c}.pdf`;
+      names.add(name.toLowerCase());
+      out.push({ f, name, data: new Uint8Array(r.bytes) });
+    } catch (e) {
+      f.note = `<b class="lock">${/invalid password/i.test(e.message) ? 'Wrong password: try again' : 'Could not unlock: ' + esc(e.message)}</b>`;
+      failed.push(f.name);
+    }
+    $('ubar').style.width = (100 * (k + 1) / todo.length).toFixed(0) + '%';
+  }
+  let msg = '';
+  try {
+    if (out.length) {
+      const total = out.reduce((s, o) => s + o.data.length, 0);
+      const ok = out.length === 1
+        ? await save(out[0].name, new Blob([out[0].data], { type: 'application/pdf' }), 'ufootmsg')
+        : await save('Unlocked PDFs.zip', makeZip(out.map((o) => ({ name: 'Unlocked PDFs/' + o.name, data: o.data }))), 'ufootmsg');
+      if (ok) for (const o of out) { o.f.done = true; o.f.note = '<span class="okay">Unlocked copy saved</span>'; }
+      msg = ok ? `Saved ${out.length} unlocked PDF${out.length === 1 ? '' : 's'} (${mb(total)}).` : 'Download cancelled.';
+    }
+  } catch (e) { msg = 'Something went wrong: ' + e.message; }
+  ubusy = false; urender();
+  if (msg) $('ufootmsg').textContent = msg;
+  usay(failed.length ? 'Not unlocked: ' + failed.join(', ') + '. Check the password and try again.' : '', failed.length > 0);
+  setTimeout(() => { if (!ubusy) $('uprog').hidden = true; }, 1500);
 };
 }
 </script>
